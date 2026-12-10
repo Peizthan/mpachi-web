@@ -10,6 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Package } from 'lucide-react';
+import { formatCurrencyAmount } from '@/lib/currency';
 
 const statusBadgeVariant: Record<Order['status'], 'default' | 'secondary' | 'destructive'> = {
   pending: 'secondary',
@@ -20,8 +21,8 @@ const statusBadgeVariant: Record<Order['status'], 'default' | 'secondary' | 'des
 };
 
 const statusLabel: Record<Order['status'], string> = {
-  pending: 'Pendiente',
-  confirmed: 'Confirmado',
+  pending: 'Pendiente de confirmación',
+  confirmed: 'Pago confirmado',
   shipped: 'Enviado',
   delivered: 'Entregado',
   cancelled: 'Cancelado',
@@ -112,7 +113,9 @@ export const OrdersList = () => {
                     </Badge>
                   </TableCell>
                   <TableCell className="font-semibold">
-                    ${order.total_amount.toFixed(2)}
+                    {order.currency
+                      ? formatCurrencyAmount(order.total_amount, order.currency)
+                      : `${order.total_amount} · Moneda no registrada`}
                   </TableCell>
                   <TableCell>
                     {new Date(order.created_at).toLocaleDateString('es-ES')}

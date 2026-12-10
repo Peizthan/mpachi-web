@@ -24,6 +24,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
+import { formatCurrencyAmount, resolveGuidePrice } from '@/lib/currency';
 
 const getDefaultForm = (): GuideFormInput => ({
   title: '',
@@ -32,10 +33,12 @@ const getDefaultForm = (): GuideFormInput => ({
   image_url: '',
   category: '',
   slug: '',
-  price_cents: 990,
-  currency: 'usd',
+  price_cents: null,
+  price_amount: null,
+  currency: 'PYG',
   is_published: false,
   is_active: true,
+  bundle_guide_ids: [],
 });
 
 const mapGuideToForm = (guide: AdminGuide): GuideFormInput => ({
@@ -46,16 +49,16 @@ const mapGuideToForm = (guide: AdminGuide): GuideFormInput => ({
   category: guide.category || '',
   slug: guide.slug || '',
   price_cents: guide.price_cents,
+  price_amount:
+    guide.price_amount ??
+    (guide.currency.toUpperCase() === 'USD' && guide.price_cents !== null
+      ? guide.price_cents / 100
+      : null),
   currency: guide.currency,
   is_published: guide.is_published,
   is_active: guide.is_active,
+  bundle_guide_ids: guide.bundle_guide_ids,
 });
-
-const formatPrice = (priceCents: number, currency: string) =>
-  new Intl.NumberFormat('es-ES', {
-    style: 'currency',
-    currency: currency.toUpperCase(),
-  }).format(priceCents / 100);
 
 export const AdminGuidesManager = () => {
   const { toast } = useToast();
@@ -121,9 +124,12 @@ export const AdminGuidesManager = () => {
   ) => {
     const { name, value, type } = e.target;
 
-    if (name === 'price_cents') {
-      const priceValue = Number.parseInt(value, 10);
-      setFormData((prev) => ({ ...prev, price_cents: Number.isNaN(priceValue) ? 0 : priceValue }));
+    if (name === 'price_amount') {
+      const priceValue = value.trim() ? Number.parseFloat(value) : null;
+      setFormData((prev) => ({
+        ...prev,
+        price_amount: priceValue !== null && Number.isFinite(priceValue) ? priceValue : null,
+      }));
       return;
     }
 
@@ -138,8 +144,16 @@ export const AdminGuidesManager = () => {
 
   const validateForm = () => {
     if (!formData.title.trim()) return 'El titulo es obligatorio';
-    if (formData.price_cents <= 0) return 'El precio debe ser mayor a 0';
-    if (!formData.currency.trim()) return 'La moneda es obligatoria';
+    const currency = formData.currency.trim().toUpperCase();
+    const hasLegacyUsdPrice = currency === 'USD' && (formData.price_cents ?? 0) > 0;
+    if (formData.price_amount !== null && formData.price_amount <= 0) return 'El precio debe ser mayor a 0';
+    if (formData.is_published && formData.is_active && formData.price_amount === null && !hasLegacyUsdPrice) {
+      return 'Configura un precio aprobado antes de publicar la guía.';
+    }
+    if (currency === 'PYG' && formData.price_amount !== null && !Number.isInteger(formData.price_amount)) {
+      return 'Los precios en guaraníes deben ser números enteros.';
+    }
+    if (!/^[A-Za-z]{3}$/.test(formData.currency.trim())) return 'Ingresa un código de moneda válido de tres letras.';
     return null;
   };
 
@@ -211,13 +225,13 @@ export const AdminGuidesManager = () => {
   };
 
   const handleDeleteGuide = async (guide: AdminGuide) => {
-    const confirmed = window.confirm(`¿Seguro que deseas eliminar la guía "${guide.title}"? Esta acción no se puede deshacer.`);
+    const confirmed = window.confirm(`¿Querés archivar la guía "${guide.title}"? No se eliminarán sus datos ni compras anteriores.`);
     if (!confirmed) return;
 
     const result = await deleteGuide(guide.id);
     if (result.error) {
       toast({
-        title: 'No se pudo eliminar',
+        title: 'No se pudo archivar',
         description: result.error instanceof Error ? result.error.message : 'Error inesperado',
         variant: 'destructive',
       });
@@ -225,8 +239,8 @@ export const AdminGuidesManager = () => {
     }
 
     toast({
-      title: 'Guia eliminada',
-      description: 'La guia se elimino correctamente del catalogo.',
+      title: 'Guía archivada',
+      description: 'La guía ya no se ofrece para nuevas compras. Los accesos existentes se conservan.',
     });
   };
 
@@ -239,7 +253,9 @@ export const AdminGuidesManager = () => {
       category: guide.category || '',
       slug: guide.slug || '',
       price_cents: guide.price_cents,
+      price_amount: guide.price_amount,
       currency: guide.currency,
+      bundle_guide_ids: guide.bundle_guide_ids,
       is_published: true,
       is_active: true,
     });
@@ -368,7 +384,12 @@ export const AdminGuidesManager = () => {
                       <div className="text-xs text-muted-foreground">/{guide.slug || 'sin-slug'}</div>
                     </TableCell>
                     <TableCell>{guide.category || '-'}</TableCell>
-                    <TableCell>{formatPrice(guide.price_cents, guide.currency)}</TableCell>
+                    <TableCell>
+                      {(() => {
+                        const amount = resolveGuidePrice(guide.price_amount, guide.price_cents, guide.currency);
+                        return amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency);
+                      })()}
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-2">
                         <Badge variant={guide.is_published ? 'default' : 'secondary'}>
@@ -418,7 +439,7 @@ export const AdminGuidesManager = () => {
                           disabled={savingGuideId === guide.id}
                           onClick={() => handleDeleteGuide(guide)}
                         >
-                          Eliminar
+                          Archivar
                         </Button>
                       </div>
                     </TableCell>
@@ -481,19 +502,69 @@ export const AdminGuidesManager = () => {
                 <Input id="category" name="category" value={formData.category} onChange={handleChange} />
               </div>
 
+              {formData.category.trim().toLowerCase() === 'pack' && (
+                <fieldset className="space-y-2 md:col-span-2">
+                  <legend className="text-sm font-medium">Guías incluidas en el pack</legend>
+                  <p className="text-xs text-muted-foreground">
+                    Solo se pueden incluir guías individuales publicadas y activas.
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {guides
+                      .filter(
+                        (guide) =>
+                          guide.id !== editingGuide?.id &&
+                          guide.category?.toLowerCase() !== 'pack' &&
+                          guide.is_published &&
+                          guide.is_active,
+                      )
+                      .map((guide) => (
+                        <label key={guide.id} className="flex min-h-11 items-center gap-2 rounded border p-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={formData.bundle_guide_ids.includes(guide.id)}
+                            onChange={(event) => {
+                              setFormData((previous) => ({
+                                ...previous,
+                                bundle_guide_ids: event.target.checked
+                                  ? [...previous.bundle_guide_ids, guide.id]
+                                  : previous.bundle_guide_ids.filter((id) => id !== guide.id),
+                              }));
+                            }}
+                          />
+                          {guide.title}
+                        </label>
+                      ))}
+                    {guides.filter(
+                      (guide) =>
+                        guide.id !== editingGuide?.id &&
+                        guide.category?.toLowerCase() !== 'pack' &&
+                        guide.is_published &&
+                        guide.is_active,
+                    ).length === 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        Publica y activa al menos una guía individual para configurar este pack.
+                      </p>
+                    )}
+                  </div>
+                </fieldset>
+              )}
+
               <div className="space-y-2">
-                <label htmlFor="price_cents" className="text-sm font-medium">
-                  Precio (centavos)
+                <label htmlFor="price_amount" className="text-sm font-medium">
+                  Precio en {formData.currency.toUpperCase()} (monto completo)
                 </label>
                 <Input
-                  id="price_cents"
-                  name="price_cents"
+                  id="price_amount"
+                  name="price_amount"
                   type="number"
                   min={1}
-                  value={formData.price_cents}
+                  step={formData.currency.toUpperCase() === 'PYG' ? 1 : 'any'}
+                  value={formData.price_amount ?? ''}
                   onChange={handleChange}
-                  required
                 />
+                <p className="text-xs text-muted-foreground">
+                  Ingresa el monto en la moneda indicada. Los precios históricos en USD se conservan.
+                </p>
               </div>
 
               <div className="space-y-2">

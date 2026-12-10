@@ -15,6 +15,10 @@ const FIELD_LABELS: { key: keyof SiteSettings; label: string; type?: string; pla
   { key: 'instagram_url', label: 'URL de Instagram', type: 'url', placeholder: 'https://instagram.com/...' },
   { key: 'facebook_url', label: 'URL de Facebook', type: 'url', placeholder: 'https://facebook.com/...' },
   { key: 'tiktok_url', label: 'URL de TikTok', type: 'url', placeholder: 'https://tiktok.com/...' },
+  { key: 'bank_name', label: 'Banco', placeholder: 'Nombre del banco' },
+  { key: 'bank_beneficiary', label: 'Titular de la cuenta', placeholder: 'Nombre del titular' },
+  { key: 'bank_account', label: 'Número de cuenta o alias', placeholder: 'Cuenta o alias' },
+  { key: 'bank_instructions', label: 'Instrucciones adicionales', placeholder: 'Datos útiles para realizar la transferencia' },
 ];
 
 export const AdminSiteSettings = () => {
@@ -82,7 +86,7 @@ export const AdminSiteSettings = () => {
             Ajustes del Sitio
           </CardTitle>
           <CardDescription>
-            Configura la información y redes sociales del sitio.
+            Configura la información pública y los datos de transferencia. Sin estos datos, las solicitudes de compra permanecerán deshabilitadas.
           </CardDescription>
         </div>
         <Button variant="outline" size="sm" onClick={refetch} className="flex items-center gap-2">

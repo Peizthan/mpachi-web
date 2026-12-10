@@ -43,11 +43,7 @@ const App = () => (
 
             <Route
               path="/store"
-              element={
-                <ProtectedRoute>
-                  <Store />
-                </ProtectedRoute>
-              }
+              element={<Store />}
             />
             
             {/* Admin Dashboard - Ruta protegida por rol */}
@@ -59,11 +55,6 @@ const App = () => (
                 </AdminRoute>
               }
             />
-            
-            {/* TODO: Rutas futuras para:
-                - /blog/:slug - Artículos individuales del blog
-                - Integración con Stripe/Hotmart para pagos
-            */}
             
             {/* Ruta catch-all para páginas no encontradas */}
             <Route path="*" element={<NotFound />} />

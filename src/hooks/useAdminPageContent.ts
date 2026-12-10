@@ -9,6 +9,7 @@ export interface PageContentRow {
   section: string;
   updated_at: string;
   updated_by: string | null;
+  is_public: boolean;
 }
 
 export const useAdminPageContent = () => {
@@ -24,7 +25,7 @@ export const useAdminPageContent = () => {
       setError(null);
       const { data, error: fetchError } = await supabase
         .from('page_content')
-        .select('key,value,label,section,updated_at,updated_by')
+        .select('key,value,label,section,updated_at,updated_by,is_public')
         .order('section')
         .order('key');
       if (fetchError) throw fetchError;
@@ -40,15 +41,16 @@ export const useAdminPageContent = () => {
     fetchContent();
   }, [fetchContent]);
 
-  const saveAll = async (updates: Record<string, string>) => {
+  const saveAll = async (updates: { key: string; value: string; is_public: boolean }[]) => {
     if (!user) return { error: new Error('Sin sesión activa') };
     try {
       setSaving(true);
       setError(null);
 
-      const payload = Object.entries(updates).map(([key, value]) => ({
+      const payload = updates.map(({ key, value, is_public }) => ({
         key,
         value,
+        is_public,
         updated_at: new Date().toISOString(),
         updated_by: user.id,
       }));

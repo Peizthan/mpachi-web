@@ -3,11 +3,21 @@ import { usePageContent } from "@/hooks/usePageContent";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
-import { BookOpen } from "lucide-react";
+import { useStoreGuides } from "@/hooks/useStoreGuides";
+import { formatCurrencyAmount, resolveGuidePrice } from "@/lib/currency";
 
 const Index = () => {
   const navigate = useNavigate();
-  const { content: pc } = usePageContent();
+  const { content: pc, error: pageContentError } = usePageContent();
+  const { guides, loading: guidesLoading, error: guidesError } = useStoreGuides();
+  const consultationUrl = (() => {
+    try {
+      const url = new URL(pc.consultations_whatsapp);
+      return url.protocol === 'https:' && url.hostname === 'wa.me' ? url.toString() : null;
+    } catch {
+      return null;
+    }
+  })();
 
   // Función para scroll suave a una sección
   const scrollToSection = (sectionId: string) => {
@@ -20,6 +30,11 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background text-foreground transition-colors">
       <Navigation />
+      {pageContentError && (
+        <p role="status" className="sr-only">
+          No se pudo actualizar parte del contenido del sitio. Se muestran textos básicos.
+        </p>
+      )}
 
       {/* ============================================================
           SECCIÓN HERO - id="inicio"
@@ -77,79 +92,46 @@ const Index = () => {
               Herramientas prácticas adaptadas a cada edad
             </p>
 
-            {/* Grid de 4 tarjetas de productos */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {/* Tarjeta 1: 0-1 años */}
-              <div className="bg-card border border-border rounded-lg shadow-soft hover:shadow-hover transition-all p-6">
-                <h3 className="font-heading text-xl font-bold mb-3 text-foreground">
-                  Guía 0-1 años
-                </h3>
-                <p className="font-decorative text-sm text-foreground/80 mb-6 leading-relaxed">
-                  Entendiendo los primeros berrinches. Estrategias para los primeros meses de vida.
-                </p>
-                <Button 
-                  size="sm" 
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => navigate('/store')}
-                >
-                  Ver Guía
-                </Button>
+            {guidesLoading ? (
+              <p className="text-center text-muted-foreground">Cargando guías...</p>
+            ) : guidesError ? (
+              <p className="text-center text-destructive">No se pudo cargar el catálogo. Intenta nuevamente más tarde.</p>
+            ) : guides.length === 0 ? (
+              <p className="text-center text-muted-foreground">Estamos preparando las próximas guías.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+                {guides.map((guide) => {
+                  const amount = resolveGuidePrice(guide.price_amount, guide.price_cents, guide.currency);
+                  const isPack = guide.category?.toLowerCase() === 'pack';
+                  return (
+                    <div
+                      key={guide.id}
+                      className={`rounded-lg border border-border bg-card p-6 shadow-soft transition-all hover:shadow-hover ${
+                        isPack ? 'ring-2 ring-primary' : ''
+                      }`}
+                    >
+                      <h3 className={`mb-3 font-heading text-xl font-bold ${isPack ? 'text-primary' : 'text-foreground'}`}>
+                        {guide.title}
+                      </h3>
+                      <p className="mb-4 font-decorative text-sm leading-relaxed text-foreground/80">
+                        {guide.description || 'Más información próximamente.'}
+                      </p>
+                      <p className="mb-5 text-lg font-semibold">
+                        {amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency)}
+                      </p>
+                      <Button
+                        size="sm"
+                        variant={isPack ? 'default' : 'outline'}
+                        className="min-h-11 w-full"
+                        onClick={() => navigate(`/store?product=${encodeURIComponent(guide.id)}`)}
+                      >
+                        Ver guía
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
-
-              {/* Tarjeta 2: 1-3 años */}
-              <div className="bg-card border border-border rounded-lg shadow-soft hover:shadow-hover transition-all p-6">
-                <h3 className="font-heading text-xl font-bold mb-3 text-foreground">
-                  Guía 1-3 años
-                </h3>
-                <p className="font-decorative text-sm text-foreground/80 mb-6 leading-relaxed">
-                  La etapa de los "no". Herramientas para navegar hace crisis emocionales intensas.
-                </p>
-                <Button 
-                  size="sm" 
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => navigate('/store')}
-                >
-                  Ver Guía
-                </Button>
-              </div>
-
-              {/* Tarjeta 3: 3-5 años */}
-              <div className="bg-card border border-border rounded-lg shadow-soft hover:shadow-hover transition-all p-6">
-                <h3 className="font-heading text-xl font-bold mb-3 text-foreground">
-                  Guía 3-5 años
-                </h3>
-                <p className="font-decorative text-sm text-foreground/80 mb-6 leading-relaxed">
-                  Preescolar y la importancia de la comunicación. Construyendo inteligencia emocional.
-                </p>
-                <Button 
-                  size="sm" 
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => navigate('/store')}
-                >
-                  Ver Guía
-                </Button>
-              </div>
-
-              {/* Tarjeta 4: Pack 0-5 */}
-              <div className="bg-card border border-border rounded-lg shadow-soft hover:shadow-hover transition-all p-6 ring-2 ring-primary">
-                <h3 className="font-heading text-xl font-bold mb-3 text-primary">
-                  Pack Completo 0-5
-                </h3>
-                <p className="font-decorative text-sm text-foreground/80 mb-6 leading-relaxed">
-                  Todas las guías en un pack especial. Ahorá 25% comparado con compras individuales.
-                </p>
-                <Button 
-                  size="sm" 
-                  className="w-full"
-                  onClick={() => navigate('/store')}
-                >
-                  Comprar Pack
-                </Button>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       </section>
@@ -171,12 +153,6 @@ const Index = () => {
               <div className="space-y-6">
                 <p className="font-decorative text-lg text-foreground/90 leading-relaxed">
                   {pc.about_bio_1}
-                </p>
-                <p className="font-decorative text-lg text-foreground/90 leading-relaxed">
-                  {pc.about_bio_2}
-                </p>
-                <p className="font-decorative text-lg text-foreground/90 leading-relaxed">
-                  {pc.about_bio_3}
                 </p>
               </div>
 
@@ -213,134 +189,22 @@ const Index = () => {
                 Detalles de la Sesión
               </h3>
               
-              <div className="space-y-4 mb-8">
-                <div className="flex items-start gap-4">
-                  <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center flex-shrink-0 text-background font-bold">
-                    ✓
-                  </div>
-                  <p className="font-decorative text-lg text-foreground/90">
-                      {pc.consultations_duration}
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center flex-shrink-0 text-background font-bold">
-                    💰
-                  </div>
-                  <p className="font-decorative text-lg text-foreground/90">
-                      {pc.consultations_price}
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center flex-shrink-0 text-background font-bold">
-                    ⏰
-                  </div>
-                  <p className="font-decorative text-lg text-foreground/90">
-                      Pago anticipado requerido para confirmar
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center flex-shrink-0 text-background font-bold">
-                    📅
-                  </div>
-                  <p className="font-decorative text-lg text-foreground/90">
-                      {pc.consultations_schedule}
-                  </p>
-                </div>
-              </div>
-
-              {/* TODO: Implementar integración con calendario (Calendly, Cal.com, etc.) */}
+              <p className="mb-8 font-decorative text-lg text-foreground/90">
+                Escribime para consultar modalidad, disponibilidad y honorarios.
+              </p>
               <Button 
                 size="lg"
                 className="font-heading text-base"
-                onClick={() => {
-                  window.open(pc.consultations_whatsapp, "_blank");
-                }}
+                disabled={!consultationUrl}
+                onClick={() => consultationUrl && window.open(consultationUrl, "_blank", "noopener,noreferrer")}
               >
-                Reservar Consulta
+                Consultar por WhatsApp
               </Button>
               <p className="font-decorative text-sm text-foreground/60 mt-4">
-                Contáctame vía WhatsApp para coordinar disponibilidad
+                {consultationUrl
+                  ? 'Escribime para consultar disponibilidad y detalles.'
+                  : 'El contacto por WhatsApp todavía no está configurado.'}
               </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================
-          SECCIÓN BLOG / INFORMACIÓN ÚTIL - id="blog"
-          Grid de tres tarjetas de artículos
-          ============================================================ */}
-      <section id="blog" className="py-20 bg-card/50 relative">
-        <div className="container mx-auto px-4">
-          <div className="max-w-6xl mx-auto">
-            <h2 className="font-heading text-4xl font-bold text-center mb-4 text-foreground">
-                {pc.blog_title}
-            </h2>
-            <p className="font-decorative text-lg text-center text-foreground/80 mb-12">
-                {pc.blog_subtitle}
-            </p>
-
-            {/* Grid de 3 artículos */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {/* Artículo 1 */}
-              <div
-                className="bg-background border border-border rounded-lg shadow-soft transition-all overflow-hidden group"
-              >
-                <div className="aspect-video bg-gradient-to-br from-primary/20 to-secondary-orange/20 flex items-center justify-center">
-                  {/* Ícono favicon en color primary */}
-                  <BookOpen size={64} className="text-primary" strokeWidth={1.5} />
-                </div>
-                <div className="p-6">
-                  <h3 className="font-heading text-xl font-bold mb-2 text-foreground transition-colors">
-                      {pc.blog_post_1_title}
-                  </h3>
-                  <p className="font-decorative text-sm text-foreground/80">
-                      {pc.blog_post_1_body}
-                  </p>
-                  <p className="font-decorative text-xs text-muted-foreground mt-3">Próximamente</p>
-                </div>
-              </div>
-
-              {/* Artículo 2 */}
-              <div
-                className="bg-background border border-border rounded-lg shadow-soft transition-all overflow-hidden group"
-              >
-                <div className="aspect-video bg-gradient-to-br from-secondary-orange/20 to-accent-coral/20 flex items-center justify-center">
-                  {/* Ícono favicon en color secondary-orange */}
-                  <BookOpen size={64} className="text-secondary-orange" strokeWidth={1.5} />
-                </div>
-                <div className="p-6">
-                  <h3 className="font-heading text-xl font-bold mb-2 text-foreground transition-colors">
-                      {pc.blog_post_2_title}
-                  </h3>
-                  <p className="font-decorative text-sm text-foreground/80">
-                      {pc.blog_post_2_body}
-                  </p>
-                  <p className="font-decorative text-xs text-muted-foreground mt-3">Próximamente</p>
-                </div>
-              </div>
-
-              {/* Artículo 3 */}
-              <div
-                className="bg-background border border-border rounded-lg shadow-soft transition-all overflow-hidden group"
-              >
-                <div className="aspect-video bg-gradient-to-br from-teal/20 to-muted-blue-green/20 flex items-center justify-center">
-                  {/* Ícono favicon en color accent */}
-                  <BookOpen size={64} className="text-accent" strokeWidth={1.5} />
-                </div>
-                <div className="p-6">
-                  <h3 className="font-heading text-xl font-bold mb-2 text-foreground transition-colors">
-                      {pc.blog_post_3_title}
-                  </h3>
-                  <p className="font-decorative text-sm text-foreground/80">
-                      {pc.blog_post_3_body}
-                  </p>
-                  <p className="font-decorative text-xs text-muted-foreground mt-3">Próximamente</p>
-                </div>
-              </div>
             </div>
           </div>
         </div>

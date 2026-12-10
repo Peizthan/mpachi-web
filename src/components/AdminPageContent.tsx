@@ -32,12 +32,18 @@ export const AdminPageContent = () => {
   const { toast } = useToast();
   const { rows, loading, saving, error, fetchContent, saveAll } = useAdminPageContent();
   const [form, setForm] = useState<Record<string, string>>({});
+  const [publicState, setPublicState] = useState<Record<string, boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     const map: Record<string, string> = {};
-    for (const row of rows) map[row.key] = row.value;
+    const visibility: Record<string, boolean> = {};
+    for (const row of rows) {
+      map[row.key] = row.value;
+      visibility[row.key] = row.is_public;
+    }
     setForm(map);
+    setPublicState(visibility);
   }, [rows]);
 
   const sections = [...new Set(rows.map((r) => r.section))].sort();
@@ -48,10 +54,11 @@ export const AdminPageContent = () => {
 
   const handleSave = async (sectionKeys: string[]) => {
     setFormError(null);
-    const updates: Record<string, string> = {};
-    for (const key of sectionKeys) {
-      if (form[key] !== undefined) updates[key] = form[key];
-    }
+    const updates = sectionKeys.map((key) => ({
+      key,
+      value: form[key] ?? '',
+      is_public: publicState[key] ?? false,
+    }));
 
     const result = await saveAll(updates);
     if (result.error) {
@@ -134,6 +141,25 @@ export const AdminPageContent = () => {
                           value={form[row.key] ?? ''}
                           onChange={(e) => handleChange(row.key, e.target.value)}
                         />
+                      )}
+                      <label className="flex min-h-11 items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={publicState[row.key] ?? false}
+                          disabled={row.section === 'blog'}
+                          onChange={(event) =>
+                            setPublicState((previous) => ({
+                              ...previous,
+                              [row.key]: event.target.checked,
+                            }))
+                          }
+                        />
+                        Mostrar en el sitio público
+                      </label>
+                      {row.section === 'blog' && (
+                        <p className="text-xs text-muted-foreground">
+                          El blog seguirá oculto hasta que los artículos estén listos.
+                        </p>
                       )}
                     </div>
                   ))}

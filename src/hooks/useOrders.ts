@@ -12,6 +12,9 @@ export interface Order {
   payment_provider_session_id?: string | null;
   payment_provider_payment_intent?: string | null;
   total_amount: number;
+  currency: string | null;
+  product_id?: string | null;
+  product_name_snapshot?: string | null;
   shipping_address: string | null;
   shipping_city: string | null;
   shipping_postal_code: string | null;

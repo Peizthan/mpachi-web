@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuthContext } from '@/context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,6 +36,9 @@ const translateAuthError = (message: string) => {
 export const AuthForm = () => {
   const { signUp, signIn, signOut, user, loading: authLoading } = useAuthContext();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirect = new URLSearchParams(location.search).get('redirect');
+  const destination = redirect?.startsWith('/') && !redirect.startsWith('//') ? redirect : '/dashboard';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -53,7 +56,11 @@ export const AuthForm = () => {
 
     try {
       if (isSignUp) {
-        const { data, error: signUpError } = await signUp(email, password);
+        const { data, error: signUpError } = await signUp(
+          email,
+          password,
+          new URL(destination, window.location.origin).toString(),
+        );
         if (signUpError) {
           setError(translateAuthError(signUpError.message));
         } else {
@@ -65,7 +72,7 @@ export const AuthForm = () => {
             setMessage('Te enviamos un email de confirmación. Revisa tu bandeja para activar tu cuenta.');
           } else {
             setMessage('Cuenta creada correctamente. Ya puedes continuar.');
-            setTimeout(() => navigate('/dashboard'), 500);
+            setTimeout(() => navigate(destination), 500);
           }
 
           setEmail('');
@@ -80,7 +87,7 @@ export const AuthForm = () => {
           setMessage('¡Inicio de sesión exitoso!');
           setEmail('');
           // Redirige al dashboard después de un pequeño delay
-          setTimeout(() => navigate('/dashboard'), 500);
+          setTimeout(() => navigate(destination), 500);
           setPassword('');
         }
       }
@@ -197,6 +204,9 @@ export const AuthForm = () => {
           <CardDescription>Sesión activa. También puedes recuperar tu contraseña desde aquí.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <Button type="button" className="w-full" onClick={() => navigate(destination)}>
+            Continuar
+          </Button>
           <div className="space-y-2">
             <p className="text-sm text-gray-600">Email:</p>
             <p className="font-medium">{user.email}</p>

@@ -1,191 +1,65 @@
 # MPACHI Web
 
-MPACHI Web is a Vite + React application for selling and delivering parenting guides, managing user accounts, and supporting future direct web sales. The current codebase includes public marketing pages, Supabase authentication, a user dashboard, and an admin panel foundation.
+MPACHI Web is a Vite + React + TypeScript application for María Paz Jiménez and BEING Educación Emocional. The public catalog, account dashboard, and administrator workspace use Supabase.
 
-## Current status
+## Current release-candidate behavior
 
-- Public landing page and navigation are implemented.
-- Supabase auth is connected for email/password login and signup.
-- Protected user dashboard and admin routes exist.
-- Baseline Supabase schema is now versioned in migrations.
-- Direct checkout and monetization flows are not implemented yet.
+- Visitors can browse published guides without signing in.
+- A purchase request is created only after authentication and only when transfer and WhatsApp instructions are configured.
+- The database derives the current product price and bundle contents. A request snapshots its product name, amount, and currency.
+- Guide content is stored separately from catalog metadata and is readable only by an administrator or a customer with a confirmed paid entitlement.
+- An administrator must verify receipt of the transfer and confirm it in the dashboard before access is enabled.
+- PYG prices are stored as whole major-unit amounts. Legacy USD `price_cents` values retain their cents semantics; other legacy currencies are not inferred.
+- Unapproved biography and consultation details remain hidden until an administrator publishes them. Unfinished blog entries remain hidden.
 
-## Stack
+## Local setup
 
-- Vite
-- React + TypeScript
-- Tailwind CSS
-- shadcn/ui
-- Supabase
-- React Router
-- TanStack Query
-
-## Local development
+Requirements: Node.js 20+ and Docker Desktop for local Supabase.
 
 ```sh
-git clone <YOUR_GIT_URL>
-cd mpachi-web
 npm install
+npx supabase start
+npx supabase status
+```
+
+Use the **local** API URL and anon key reported by `supabase status` in an ignored `.env.local` file. Do not copy production credentials into local tests. The local seed contains synthetic guides, has no bank details configured, and does not target production.
+
+```sh
 npm run dev
+npm run lint
+npx tsc --noEmit -p tsconfig.app.json
+npm run build
+npm run test:unit
+npm run test:db
 ```
 
-## Environment variables
+`npm run test:db` runs the pgTAP security checks against the local Supabase database. It requires Docker and must not be pointed at the restored production project.
 
-Create a local `.env` based on `.env.example`.
+## Supabase migration safety
 
-Required variables:
+The local migration directory includes `20260424000100_backfill_missing_profiles.sql` and `20260424000200_fix_profiles_rls_recursion.sql`. The restored remote migration inventory supplied for this release lists migrations only through `20260422000300_page_content_and_discounts`. Do not run `supabase db push`, repair migration history, seed, or otherwise change the remote database until the owner and infrastructure auditor reconcile the SQL effects with the remote schema and migration ledger.
 
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
+The latest local migration is `20261209000100_secure_manual_sales.sql`. Review the migration and [production release checklist](docs/production-release-checklist.md) before any production operation.
 
-Do not commit real secrets. `.env` is ignored by git.
+## Operator and release documents
 
-## Scripts
+- [Guía de operación para Pachi](docs/operating-guide-es.md)
+- [Guion de demostración](docs/demo-script.md)
+- [Lista de verificación para producción](docs/production-release-checklist.md)
+- [Lista separada para retirar Stripe remotamente](docs/stripe-decommission-checklist.md)
+- [Informe de implementación](docs/release-report.md)
 
-- `npm run dev` - start local dev server
-- `npm run build` - production build
-- `npm run build:dev` - development-mode build
-- `npm run preview` - preview the production build
-- `npm run lint` - lint the codebase
+## Stack and scripts
 
-## Supabase workflow
+- Vite, React 18, TypeScript, Tailwind CSS, shadcn/ui
+- Supabase Auth, Postgres, Row Level Security, and Storage
+- `npm run dev` — local web app
+- `npm run lint` — ESLint
+- `npx tsc --noEmit -p tsconfig.app.json` — TypeScript check
+- `npm run build` — production frontend build
+- `npm run test:unit` — currency behavior tests
+- `npm run test:db` — local pgTAP security tests
 
-The project now stores schema in Supabase migrations.
+## Production environment variables
 
-Key files:
-
-- [supabase/config.toml](supabase/config.toml)
-- [supabase/migrations/20260417000100_init_app_schema.sql](supabase/migrations/20260417000100_init_app_schema.sql)
-- [supabase/migrations/20260417000200_admin_profile_update_policy.sql](supabase/migrations/20260417000200_admin_profile_update_policy.sql)
-- [supabase/migrations/20260417000300_avatars_storage.sql](supabase/migrations/20260417000300_avatars_storage.sql)
-- [supabase/migrations/20260417000400_direct_sales_and_payments.sql](supabase/migrations/20260417000400_direct_sales_and_payments.sql)
-- [supabase/migrations/20260424000100_backfill_missing_profiles.sql](supabase/migrations/20260424000100_backfill_missing_profiles.sql)
-- [supabase/migrations/20260424000200_fix_profiles_rls_recursion.sql](supabase/migrations/20260424000200_fix_profiles_rls_recursion.sql)
-- [supabase/seed.sql](supabase/seed.sql)
-
-Common commands:
-
-```sh
-npx supabase link --project-ref khrsqcnkedwmuykxkxyn
-npx supabase db push
-```
-
-If CLI role auth fails, use the database password route:
-
-```powershell
-$env:SUPABASE_DB_PASSWORD="YOUR_DB_PASSWORD"
-npx supabase db push
-```
-
-The avatars storage bucket and policies are managed in migrations, so no manual bucket creation is required after a successful `db push`.
-
-## Phase 2: Direct sales and payments
-
-Status:
-
-- Protected store route implemented: [src/pages/Store.tsx](src/pages/Store.tsx)
-- Checkout session creation function deployed: `create-checkout-session`
-- Verified Stripe webhook function deployed: `stripe-webhook`
-- Payment and catalog schema fields added in migration `20260417000400_direct_sales_and_payments.sql`
-
-Security model:
-
-- Client never grants access directly after redirect.
-- Access is granted only after a verified Stripe webhook event.
-- Webhook creates `orders` + `order_items` server-side using service role.
-- User dashboard entitlement comes from `order_items` and is automatic after webhook insert.
-
-Required Supabase function secrets:
-
-- `STRIPE_SECRET_KEY`
-- `STRIPE_WEBHOOK_SECRET`
-- `SITE_URL` (for success/cancel redirects, example `https://your-domain.com`)
-
-Set secrets with:
-
-```sh
-npx supabase secrets set STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... SITE_URL=https://your-domain.com
-```
-
-Deploy/update functions:
-
-```sh
-npx supabase functions deploy create-checkout-session
-npx supabase functions deploy stripe-webhook
-```
-
-## Admin role and profile health check
-
-If admin access is missing, run this quick SQL check in Supabase SQL Editor:
-
-```sql
-select
-	au.id as auth_user_id,
-	au.email as auth_email,
-	p.id as profile_id,
-	p.email as profile_email,
-	p.role as profile_role
-from auth.users au
-left join public.profiles p on p.id = au.id
-where lower(au.email) = lower('your-email@example.com');
-```
-
-Expected result: `auth_user_id = profile_id` and `profile_role = 'admin'` for admin accounts.
-
-If profile row is missing for a known user:
-
-```sql
-insert into public.profiles (id, email, role)
-select au.id, au.email, 'user'
-from auth.users au
-where lower(au.email) = lower('your-email@example.com')
-on conflict (id) do update
-set email = excluded.email;
-```
-
-If role needs admin:
-
-```sql
-update public.profiles
-set role = 'admin'
-where id = 'USER_UUID_HERE'::uuid;
-```
-
-The migration `20260424000200_fix_profiles_rls_recursion.sql` prevents profile-policy recursion errors (`42P17`) and should be applied in all environments.
-
-Webhook endpoint to register in Stripe:
-
-- `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`
-
-Subscribe at minimum to:
-
-- `checkout.session.completed`
-
-## Deployment
-
-Vercel configuration:
-
-- Framework preset: Vite
-- Build command: `npm run build`
-- Output directory: `dist`
-
-Production requires these Vercel env vars:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-
-## App structure
-
-- Public landing page: [src/pages/Index.tsx](src/pages/Index.tsx)
-- Auth page: [src/pages/Auth.tsx](src/pages/Auth.tsx)
-- User dashboard: [src/pages/Dashboard.tsx](src/pages/Dashboard.tsx)
-- Admin dashboard: [src/pages/AdminDashboard.tsx](src/pages/AdminDashboard.tsx)
-- Auth context: [src/context/AuthContext.tsx](src/context/AuthContext.tsx)
-- Supabase client: [src/supabaseClient.ts](src/supabaseClient.ts)
-
-## Next priorities
-
-1. Finish registration lifecycle and auto-profile verification.
-2. Harden environment and CI safety.
-3. Implement store, checkout, and payment confirmation flow.
-4. Grant guide access from verified purchases.
+The Vercel frontend requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Never put a service-role key, payment secret, or other privileged credential in frontend environment variables. Production promotion is outside this release-candidate task.

@@ -53,12 +53,41 @@ values
   )
 on conflict (id) do nothing;
 
+insert into public.guide_content (guide_id, content)
+select id, content
+from public.guides
+where id in (
+  '00000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000002',
+  '00000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000004'
+)
+on conflict (guide_id) do update
+set content = excluded.content,
+    updated_at = timezone('utc', now());
+
+update public.guides
+set content = null
+where id in (
+  '00000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000002',
+  '00000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000004'
+);
+
+insert into public.bundle_guides (bundle_id, guide_id, position)
+values
+  ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 0),
+  ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000002', 1),
+  ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000003', 2)
+on conflict (bundle_id, guide_id) do nothing;
+
 -- Default site settings (safe to run multiple times)
 insert into public.site_settings (key, value) values
   ('site_name', 'MPachi'),
   ('site_tagline', 'Guías de crianza para familias'),
   ('contact_email', ''),
-  ('whatsapp_number', '+595983448991'),
+  ('whatsapp_number', ''),
   ('instagram_url', ''),
   ('facebook_url', ''),
   ('tiktok_url', ''),

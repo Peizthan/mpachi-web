@@ -20,7 +20,6 @@ const Navigation = () => {
     { anchor: "#productos", label: "Productos" },
     { anchor: "#sobre-mi", label: "Sobre Mí" },
     { anchor: "#consultas", label: "Consultas" },
-    { anchor: "#blog", label: "Blog" },
   ];
 
   // Manejo de click en anchor para scroll suave

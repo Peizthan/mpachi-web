@@ -1,145 +1,141 @@
 import { useAuthContext } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useNavigate } from 'react-router-dom';
-import { LogOut, BarChart3, Users, ShoppingCart, BookOpen, TrendingUp, Settings, Shield, AlertTriangle, Rocket, FileText, Tag, CreditCard } from 'lucide-react';
-import { AllUsersList } from '@/components/AllUsersList';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { LogOut, BarChart3, ShoppingCart, BookOpen, Settings, Clock3 } from 'lucide-react';
+import { useAllOrders } from '@/hooks/useAllOrders';
 import { AllOrdersList } from '@/components/AllOrdersList';
-import { AccessLogsList } from '@/components/AccessLogsList';
 import { AdminGuidesManager } from '@/components/AdminGuidesManager';
-import { AdminSalesReport } from '@/components/AdminSalesReport';
 import { AdminSiteSettings } from '@/components/AdminSiteSettings';
-import { AdminPaymentReconciliation } from '@/components/AdminPaymentReconciliation';
-import { AdminGoLiveChecklist } from '@/components/AdminGoLiveChecklist';
 import { AdminPageContent } from '@/components/AdminPageContent';
-import { AdminDiscountCodes } from '@/components/AdminDiscountCodes';
-import { AdminMonetization } from '@/components/AdminMonetization';
+import { formatCurrencyAmount } from '@/lib/currency';
 import Navigation from '@/components/Navigation';
+
+const AdminHome = () => {
+  const navigate = useNavigate();
+  const { orders, loading } = useAllOrders();
+  const now = new Date();
+  const pendingCount = orders.filter(
+    (order) => order.status === 'pending' && order.payment_status === 'pending',
+  ).length;
+  const totals = new Map<string, number>();
+  for (const order of orders) {
+    const date = new Date(order.created_at);
+    if (
+      order.payment_status === 'paid' &&
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      order.currency
+    ) {
+      totals.set(order.currency, (totals.get(order.currency) ?? 0) + order.total_amount);
+    }
+  }
+  const monthlySales = [...totals.entries()];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Clock3 size={20} />Pagos pendientes</CardTitle>
+            <CardDescription>Transferencias que necesitan revisión manual</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p className="text-3xl font-semibold">{loading ? '…' : pendingCount}</p>
+            <Button className="mt-4 min-h-11" variant="outline" onClick={() => navigate('/admin?section=orders')}>
+              Revisar pedidos
+            </Button>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Ventas confirmadas este mes</CardTitle>
+            <CardDescription>Totales separados por moneda</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <p>Cargando...</p>
+            ) : monthlySales.length === 0 ? (
+              <p className="text-muted-foreground">Todavía no hay ventas confirmadas este mes.</p>
+            ) : (
+              <ul className="space-y-1">
+                {monthlySales.map(([currency, amount]) => (
+                  <li key={currency} className="text-xl font-semibold">
+                    {formatCurrencyAmount(amount, currency)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+      <Card>
+        <CardHeader><CardTitle>Accesos rápidos</CardTitle></CardHeader>
+        <CardContent className="flex flex-wrap gap-3">
+          <Button className="min-h-11" onClick={() => navigate('/admin?section=orders')}>
+            <ShoppingCart size={16} className="mr-2" />Pedidos
+          </Button>
+          <Button className="min-h-11" variant="outline" onClick={() => navigate('/admin?section=guides')}>
+            <BookOpen size={16} className="mr-2" />Gestión de guías
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
 
 const AdminDashboard = () => {
   const { signOut } = useAuthContext();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSection = searchParams.get('section');
+  const activeSection = ['home', 'orders', 'guides', 'settings'].includes(requestedSection ?? '')
+    ? requestedSection ?? 'home'
+    : 'home';
 
   const handleSignOut = async () => {
     const { error } = await signOut();
-    if (!error) {
-      navigate('/');
-    }
+    if (!error) navigate('/');
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 pt-32 pb-16 px-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 px-4 pb-16 pt-32 dark:from-slate-900 dark:to-slate-800">
       <Navigation />
       <div className="container mx-auto max-w-6xl">
-        {/* Header */}
-        <div className="mb-8 flex items-center justify-between">
+        <div className="mb-8 flex items-center justify-between gap-4">
           <div>
-            <h1 className="text-4xl font-bold mb-2 flex items-center gap-3">
+            <h1 className="mb-2 flex items-center gap-3 text-4xl font-bold">
               <BarChart3 size={40} />
-              Panel Administrativo
+              Panel administrativo
             </h1>
-            <p className="text-gray-600 dark:text-gray-400">
-              Gestión completa de usuarios, pedidos, tienda y configuración
-            </p>
+            <p className="text-gray-600 dark:text-gray-400">Gestiona pedidos, guías y ajustes desde un solo lugar.</p>
           </div>
-          <Button onClick={handleSignOut} variant="destructive" className="flex items-center gap-2">
+          <Button onClick={handleSignOut} variant="outline" className="min-h-11 flex items-center gap-2">
             <LogOut size={18} />
-            Cerrar Sesión
+            Cerrar sesión
           </Button>
         </div>
 
-        {/* Tabbed sections */}
-        <Tabs defaultValue="store" className="space-y-6">
-          <TabsList className="flex flex-wrap h-auto gap-1">
-            <TabsTrigger value="store" className="flex items-center gap-2">
-              <BookOpen size={16} />
-              Tienda / Catálogo
-            </TabsTrigger>
-            <TabsTrigger value="orders" className="flex items-center gap-2">
-              <ShoppingCart size={16} />
-              Pedidos
-            </TabsTrigger>
-            <TabsTrigger value="sales" className="flex items-center gap-2">
-              <TrendingUp size={16} />
-              Ventas
-            </TabsTrigger>
-            <TabsTrigger value="users" className="flex items-center gap-2">
-              <Users size={16} />
-              Usuarios
-            </TabsTrigger>
-            <TabsTrigger value="logs" className="flex items-center gap-2">
-              <Shield size={16} />
-              Registros
-            </TabsTrigger>
-            <TabsTrigger value="reconciliation" className="flex items-center gap-2">
-              <AlertTriangle size={16} />
-              Conciliación
-            </TabsTrigger>
-            <TabsTrigger value="settings" className="flex items-center gap-2">
-              <Settings size={16} />
-              Ajustes
-            </TabsTrigger>
-            <TabsTrigger value="golive" className="flex items-center gap-2">
-              <Rocket size={16} />
-              Lanzamiento
-            </TabsTrigger>
-              <TabsTrigger value="content" className="flex items-center gap-2">
-                <FileText size={16} />
-                Contenido
-              </TabsTrigger>
-              <TabsTrigger value="discounts" className="flex items-center gap-2">
-                <Tag size={16} />
-                Descuentos
-              </TabsTrigger>
-              <TabsTrigger value="monetization" className="flex items-center gap-2">
-                <CreditCard size={16} />
-                Monetización
-              </TabsTrigger>
+        <Tabs
+          value={activeSection}
+          onValueChange={(section) => setSearchParams({ section }, { replace: true })}
+          className="space-y-6"
+        >
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+            <TabsTrigger value="home">Inicio</TabsTrigger>
+            <TabsTrigger value="orders">Pedidos</TabsTrigger>
+            <TabsTrigger value="guides">Guías</TabsTrigger>
+            <TabsTrigger value="settings"><Settings size={16} className="mr-2" />Ajustes</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="store">
-            <AdminGuidesManager />
-          </TabsContent>
-
-          <TabsContent value="orders">
-            <AllOrdersList />
-          </TabsContent>
-
-          <TabsContent value="sales">
-            <AdminSalesReport />
-          </TabsContent>
-
-          <TabsContent value="users">
-            <AllUsersList />
-          </TabsContent>
-
-          <TabsContent value="logs">
-            <AccessLogsList />
-          </TabsContent>
-
-          <TabsContent value="reconciliation">
-            <AdminPaymentReconciliation />
-          </TabsContent>
-
-          <TabsContent value="settings">
+          <TabsContent value="home"><AdminHome /></TabsContent>
+          <TabsContent value="orders"><AllOrdersList /></TabsContent>
+          <TabsContent value="guides"><AdminGuidesManager /></TabsContent>
+          <TabsContent value="settings" className="space-y-6">
             <AdminSiteSettings />
+            <AdminPageContent />
           </TabsContent>
-
-          <TabsContent value="golive">
-            <AdminGoLiveChecklist />
-          </TabsContent>
-
-            <TabsContent value="content">
-              <AdminPageContent />
-            </TabsContent>
-
-            <TabsContent value="discounts">
-              <AdminDiscountCodes />
-            </TabsContent>
-
-            <TabsContent value="monetization">
-              <AdminMonetization />
-            </TabsContent>
         </Tabs>
       </div>
     </div>

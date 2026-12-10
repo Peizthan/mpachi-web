@@ -9,14 +9,10 @@ export interface UserGuide {
   content: string | null;
   image_url: string | null;
   category: string | null;
-  author_id: string;
   created_at: string;
-  updated_at: string;
 }
 
-interface GuideQueryRow {
-  guides: UserGuide | null;
-}
+type GuideRow = Omit<UserGuide, 'content'>;
 
 export const useUserGuides = () => {
   const { user } = useAuthContext();
@@ -26,6 +22,7 @@ export const useUserGuides = () => {
 
   useEffect(() => {
     if (!user) {
+      setGuides([]);
       setLoading(false);
       return;
     }
@@ -34,58 +31,62 @@ export const useUserGuides = () => {
       try {
         setLoading(true);
         setError(null);
-
-        const { data: userOrders, error: ordersError } = await supabase
+        const { data: paidOrders, error: ordersError } = await supabase
           .from('orders')
           .select('id')
-          .eq('user_id', user.id);
-
+          .eq('user_id', user.id)
+          .eq('payment_status', 'paid')
+          .in('status', ['confirmed', 'shipped', 'delivered']);
         if (ordersError) throw ordersError;
 
-        const orderIds = (userOrders || []).map((order) => order.id);
+        const orderIds = (paidOrders ?? []).map((order) => order.id);
         if (orderIds.length === 0) {
           setGuides([]);
           return;
         }
 
-        // Obtener guias compradas a traves de order_items -> guides
-        const { data, error: fetchError } = await supabase
-          .from('order_items')
-          .select(`
-            guide_id,
-            guides:guide_id (
-              id,
-              title,
-              description,
-              content,
-              image_url,
-              category,
-              author_id,
-              created_at,
-              updated_at
-            )
-          `)
+        const { data: entitlements, error: entitlementsError } = await supabase
+          .from('order_entitlements')
+          .select('guide_id')
           .in('order_id', orderIds);
+        if (entitlementsError) throw entitlementsError;
 
-        if (fetchError) throw fetchError;
+        const guideIds = [...new Set((entitlements ?? []).map((item) => item.guide_id))];
+        if (guideIds.length === 0) {
+          setGuides([]);
+          return;
+        }
 
-        const uniqueGuides = ((data || []) as GuideQueryRow[])
-          .map((item) => item.guides)
-          .filter((guide): guide is UserGuide => guide !== null)
-          .filter((guide, index, self) => self.findIndex((currentGuide) => currentGuide.id === guide.id) === index);
+        const [{ data: guideRows, error: guideError }, { data: contentRows, error: contentError }] =
+          await Promise.all([
+            supabase
+              .from('guides')
+              .select('id,title,description,image_url,category,created_at')
+              .in('id', guideIds),
+            supabase
+              .from('guide_content')
+              .select('guide_id,content')
+              .in('guide_id', guideIds),
+          ]);
+        if (guideError) throw guideError;
+        if (contentError) throw contentError;
 
-        setGuides(uniqueGuides);
+        const contentByGuide = new Map((contentRows ?? []).map((item) => [item.guide_id, item.content]));
+        setGuides(
+          ((guideRows ?? []) as GuideRow[]).map((guide) => ({
+            ...guide,
+            content: contentByGuide.get(guide.id) ?? null,
+          })),
+        );
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Error al cargar guías');
-        console.error('Error fetching guides:', err);
-        // Operación fallida, mostrar guías vacías
+        setError(err instanceof Error ? err.message : 'Error al cargar las guías');
         setGuides([]);
       } finally {
         setLoading(false);
       }
     };
 
-    fetchGuides();
+    void fetchGuides();
   }, [user]);
 
   return { guides, loading, error };

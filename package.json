@@ -11,6 +11,8 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
+    "test:unit": "node --test",
+    "test:db": "supabase test db",
     "preview": "vite preview"
   },
   "dependencies": {

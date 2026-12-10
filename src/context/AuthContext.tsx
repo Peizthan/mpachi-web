@@ -5,7 +5,7 @@ import { supabase } from '@/supabaseClient';
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  signUp: (email: string, password: string) => ReturnType<typeof supabase.auth.signUp>;
+  signUp: (email: string, password: string, emailRedirectTo?: string) => ReturnType<typeof supabase.auth.signUp>;
   signIn: (email: string, password: string) => ReturnType<typeof supabase.auth.signInWithPassword>;
   signOut: () => ReturnType<typeof supabase.auth.signOut>;
 }
@@ -33,8 +33,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return () => subscription.unsubscribe();
   }, []);
 
-  const signUp = async (email: string, password: string) => {
-    return supabase.auth.signUp({ email, password });
+  const signUp = async (email: string, password: string, emailRedirectTo?: string) => {
+    return supabase.auth.signUp({
+      email,
+      password,
+      options: emailRedirectTo ? { emailRedirectTo } : undefined,
+    });
   };
 
   const signIn = async (email: string, password: string) => {

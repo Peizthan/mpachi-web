@@ -10,6 +10,10 @@ export interface SiteSettings {
   instagram_url: string;
   facebook_url: string;
   tiktok_url: string;
+  bank_name: string;
+  bank_beneficiary: string;
+  bank_account: string;
+  bank_instructions: string;
   maintenance_mode: boolean;
 }
 
@@ -21,6 +25,10 @@ const DEFAULTS: SiteSettings = {
   instagram_url: '',
   facebook_url: '',
   tiktok_url: '',
+  bank_name: '',
+  bank_beneficiary: '',
+  bank_account: '',
+  bank_instructions: '',
   maintenance_mode: false,
 };
 
@@ -36,6 +44,10 @@ const rowsToSettings = (rows: RawRow[]): SiteSettings => {
     instagram_url: map.instagram_url ?? DEFAULTS.instagram_url,
     facebook_url: map.facebook_url ?? DEFAULTS.facebook_url,
     tiktok_url: map.tiktok_url ?? DEFAULTS.tiktok_url,
+    bank_name: map.bank_name ?? DEFAULTS.bank_name,
+    bank_beneficiary: map.bank_beneficiary ?? DEFAULTS.bank_beneficiary,
+    bank_account: map.bank_account ?? DEFAULTS.bank_account,
+    bank_instructions: map.bank_instructions ?? DEFAULTS.bank_instructions,
     maintenance_mode: map.maintenance_mode === 'true',
   };
 };
@@ -81,6 +93,10 @@ export const useAdminSiteSettings = () => {
         { key: 'instagram_url', value: next.instagram_url, updated_at: new Date().toISOString(), updated_by: user.id },
         { key: 'facebook_url', value: next.facebook_url, updated_at: new Date().toISOString(), updated_by: user.id },
         { key: 'tiktok_url', value: next.tiktok_url, updated_at: new Date().toISOString(), updated_by: user.id },
+        { key: 'bank_name', value: next.bank_name, updated_at: new Date().toISOString(), updated_by: user.id },
+        { key: 'bank_beneficiary', value: next.bank_beneficiary, updated_at: new Date().toISOString(), updated_by: user.id },
+        { key: 'bank_account', value: next.bank_account, updated_at: new Date().toISOString(), updated_by: user.id },
+        { key: 'bank_instructions', value: next.bank_instructions, updated_at: new Date().toISOString(), updated_by: user.id },
         {
           key: 'maintenance_mode',
           value: next.maintenance_mode ? 'true' : 'false',
@@ -93,15 +109,6 @@ export const useAdminSiteSettings = () => {
         onConflict: 'key',
       });
       if (upsertError) throw upsertError;
-
-      await supabase.from('access_logs').insert({
-        user_id: user.id,
-        action: 'admin_update_site_settings',
-        resource_type: 'site_settings',
-        resource_id: null,
-        status_code: 200,
-        error_message: null,
-      });
 
       setSettings(next);
       return { error: null };

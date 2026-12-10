@@ -1,186 +1,283 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ShoppingBag, Loader2, XCircle, Tag, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Landmark, Loader2, MessageCircle, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Input } from '@/components/ui/input';
 import Navigation from '@/components/Navigation';
+import { useAuthContext } from '@/context/AuthContext';
 import { useStoreGuides } from '@/hooks/useStoreGuides';
+import { formatCurrencyAmount, resolveGuidePrice } from '@/lib/currency';
 import { supabase } from '@/supabaseClient';
 
-const formatPrice = (priceCents: number, currency: string) => {
-  return new Intl.NumberFormat('es-ES', {
-    style: 'currency',
-    currency: currency.toUpperCase(),
-  }).format(priceCents / 100);
-};
+interface PaymentInstructions {
+  whatsapp_number: string | null;
+  bank_name: string | null;
+  beneficiary_name: string | null;
+  account_number: string | null;
+  payment_instructions: string | null;
+}
+
+interface PendingOrder {
+  id: string;
+  order_number: string;
+  product_name_snapshot: string;
+  total_amount: number;
+  currency: string;
+  bank_name_snapshot: string | null;
+  bank_beneficiary_snapshot: string | null;
+  bank_account_snapshot: string | null;
+  bank_instructions_snapshot: string | null;
+  whatsapp_number_snapshot: string | null;
+}
 
 const Store = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const { user } = useAuthContext();
   const { guides, loading, error } = useStoreGuides();
-  const [checkoutGuideId, setCheckoutGuideId] = useState<string | null>(null);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [couponCode, setCouponCode] = useState('');
-  const [couponApplied, setCouponApplied] = useState(false);
-  const [couponError, setCouponError] = useState<string | null>(null);
-  const [validatingCoupon, setValidatingCoupon] = useState(false);
-  const checkoutStatus = searchParams.get('checkout');
+  const [instructions, setInstructions] = useState<PaymentInstructions | null>(null);
+  const [instructionsLoading, setInstructionsLoading] = useState(true);
+  const [instructionsError, setInstructionsError] = useState<string | null>(null);
+  const [order, setOrder] = useState<PendingOrder | null>(null);
+  const [requestingProductId, setRequestingProductId] = useState<string | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const selectedProductId = searchParams.get('product');
+
+  const purchaseConfigured = Boolean(
+    instructions?.whatsapp_number?.trim() &&
+      instructions.bank_name?.trim() &&
+      instructions.beneficiary_name?.trim() &&
+      instructions.account_number?.trim(),
+  );
+  const orderInstructions = order
+    ? {
+        whatsapp_number: order.whatsapp_number_snapshot,
+        bank_name: order.bank_name_snapshot,
+        beneficiary_name: order.bank_beneficiary_snapshot,
+        account_number: order.bank_account_snapshot,
+        payment_instructions: order.bank_instructions_snapshot,
+      }
+    : instructions;
+  const orderPaymentConfigured = Boolean(
+    orderInstructions?.whatsapp_number?.trim() &&
+      orderInstructions.bank_name?.trim() &&
+      orderInstructions.beneficiary_name?.trim() &&
+      orderInstructions.account_number?.trim(),
+  );
+  const whatsappUrl = useMemo(() => {
+    if (!order || !order.whatsapp_number_snapshot) return null;
+    const phone = order.whatsapp_number_snapshot.replace(/\D/g, '');
+    if (!phone) return null;
+    const message = [
+      `Hola, Pachi. Quiero enviar el comprobante del pedido ${order.order_number}.`,
+      `Producto: ${order.product_name_snapshot}.`,
+      `Monto: ${formatCurrencyAmount(order.total_amount, order.currency)}.`,
+    ].join('\n');
+    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+  }, [order]);
 
   useEffect(() => {
-    if (checkoutStatus) {
-      const timer = setTimeout(() => {
-        setSearchParams((prev) => {
-          const next = new URLSearchParams(prev);
-          next.delete('checkout');
-          return next;
-        });
-      }, 8000);
-      return () => clearTimeout(timer);
+    const loadInstructions = async () => {
+      try {
+        const { data, error: fetchError } = await supabase.rpc('get_public_payment_instructions');
+        if (fetchError) {
+          setInstructionsError('No se pudieron cargar las instrucciones de pago. Intenta nuevamente más tarde.');
+          return;
+        }
+
+        const rows = data as PaymentInstructions[] | null;
+        setInstructions(rows?.[0] ?? null);
+      } catch {
+        setInstructionsError('No se pudieron cargar las instrucciones de pago. Intenta nuevamente más tarde.');
+      } finally {
+        setInstructionsLoading(false);
+      }
+    };
+
+    void loadInstructions();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedProductId || loading) return;
+    document.getElementById(`product-${selectedProductId}`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    });
+  }, [loading, selectedProductId]);
+
+  useEffect(() => {
+    if (!user) {
+      setOrder(null);
+      return;
     }
-  }, [checkoutStatus, setSearchParams]);
 
-  const validateCoupon = async () => {
-    const code = couponCode.trim().toUpperCase();
-    if (!code) return;
-
-    try {
-      setValidatingCoupon(true);
-      setCouponError(null);
-
+    const loadPendingOrder = async () => {
       const { data, error: fetchError } = await supabase
-        .from('discount_codes')
-        .select('code,discount_type,discount_value,is_active,valid_until,max_uses,current_uses')
-        .eq('code', code)
-        .eq('is_active', true)
-        .single();
+        .from('orders')
+        .select('id,order_number,product_name_snapshot,total_amount,currency,bank_name_snapshot,bank_beneficiary_snapshot,bank_account_snapshot,bank_instructions_snapshot,whatsapp_number_snapshot')
+        .eq('user_id', user.id)
+        .eq('status', 'pending')
+        .eq('payment_status', 'pending')
+        .not('product_id', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-      if (fetchError || !data) {
-        setCouponError('Código inválido o expirado.');
-        setCouponApplied(false);
+      if (fetchError) {
+        setRequestError('No se pudo consultar tu pedido pendiente.');
         return;
       }
 
-      if (data.valid_until && new Date(data.valid_until) < new Date()) {
-        setCouponError('Este código ha expirado.');
-        setCouponApplied(false);
-        return;
+      if (data) {
+        setOrder({
+          ...data,
+          total_amount: Number(data.total_amount),
+          currency: data.currency ?? '',
+          product_name_snapshot: data.product_name_snapshot ?? 'Producto',
+          bank_name_snapshot: data.bank_name_snapshot,
+          bank_beneficiary_snapshot: data.bank_beneficiary_snapshot,
+          bank_account_snapshot: data.bank_account_snapshot,
+          bank_instructions_snapshot: data.bank_instructions_snapshot,
+          whatsapp_number_snapshot: data.whatsapp_number_snapshot,
+        });
       }
+    };
 
-      if (data.max_uses != null && data.current_uses >= data.max_uses) {
-        setCouponError('Este código ya alcanzó su límite de usos.');
-        setCouponApplied(false);
-        return;
-      }
+    void loadPendingOrder();
+  }, [user]);
 
-      setCouponApplied(true);
-    } catch {
-      setCouponError('No se pudo validar el código. Intenta más tarde.');
-      setCouponApplied(false);
-    } finally {
-      setValidatingCoupon(false);
+  const requestPurchase = async (guideId: string) => {
+    if (!user) {
+      navigate(`/auth?redirect=${encodeURIComponent(`/store?product=${guideId}`)}`);
+      return;
     }
-  };
 
-  const startCheckout = async (guideId: string) => {
+    if (!purchaseConfigured) {
+      setRequestError('Todavía no están completas las instrucciones de transferencia. Por ahora no se pueden solicitar compras.');
+      return;
+    }
+
     try {
-      setCheckoutGuideId(guideId);
-      setCheckoutError(null);
-
-      const { data, error: invokeError } = await supabase.functions.invoke('create-checkout-session', {
-        body: {
-          guideId,
-          couponCode: couponApplied && couponCode.trim() ? couponCode.trim().toUpperCase() : undefined,
-        },
+      setRequestingProductId(guideId);
+      setRequestError(null);
+      const { data: orderId, error: createError } = await supabase.rpc('create_manual_order', {
+        p_product_id: guideId,
       });
+      if (createError) throw createError;
 
-      if (invokeError) throw invokeError;
+      const { data, error: orderError } = await supabase
+        .from('orders')
+        .select('id,order_number,product_name_snapshot,total_amount,currency,bank_name_snapshot,bank_beneficiary_snapshot,bank_account_snapshot,bank_instructions_snapshot,whatsapp_number_snapshot')
+        .eq('id', orderId)
+        .single();
+      if (orderError) throw orderError;
 
-      if (!data?.url) {
-        throw new Error('No se pudo crear la sesión de pago');
-      }
-
-      window.location.href = data.url;
+      setOrder({
+        ...data,
+        total_amount: Number(data.total_amount),
+        currency: data.currency ?? '',
+        product_name_snapshot: data.product_name_snapshot ?? 'Producto',
+        bank_name_snapshot: data.bank_name_snapshot,
+        bank_beneficiary_snapshot: data.bank_beneficiary_snapshot,
+        bank_account_snapshot: data.bank_account_snapshot,
+        bank_instructions_snapshot: data.bank_instructions_snapshot,
+        whatsapp_number_snapshot: data.whatsapp_number_snapshot,
+      });
     } catch (err) {
-      setCheckoutError(err instanceof Error ? err.message : 'Error al iniciar pago');
-      setCheckoutGuideId(null);
+      setRequestError(err instanceof Error ? err.message : 'No se pudo crear el pedido. Intenta nuevamente.');
+    } finally {
+      setRequestingProductId(null);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 pt-32 pb-16 px-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 px-4 pb-16 pt-32 dark:from-slate-900 dark:to-slate-800">
       <Navigation />
       <div className="container mx-auto max-w-6xl">
         <div className="mb-8 flex items-center justify-between gap-4">
           <div>
-            <h1 className="text-4xl font-bold mb-2 flex items-center gap-3">
+            <h1 className="mb-2 flex items-center gap-3 text-4xl font-bold">
               <ShoppingBag size={36} />
-              Tienda
+              Guías
             </h1>
-            <p className="text-gray-600 dark:text-gray-400">Compra directa de guías digitales con acceso automático</p>
+            <p className="text-gray-600 dark:text-gray-400">
+              Explora las guías y solicita tu compra por transferencia bancaria.
+            </p>
           </div>
-          <Button onClick={() => navigate('/dashboard')} variant="outline" className="flex items-center gap-2">
+          <Button onClick={() => navigate(user ? '/dashboard' : '/')} variant="outline" className="flex items-center gap-2">
             <ArrowLeft size={18} />
-            Volver al dashboard
+            Volver
           </Button>
         </div>
 
-        {checkoutStatus === 'cancelled' && (
-          <Alert className="mb-6 border-yellow-300 bg-yellow-50 dark:bg-yellow-900/20 dark:border-yellow-700">
-            <XCircle className="h-5 w-5 text-yellow-600" />
-            <AlertTitle className="text-yellow-800 dark:text-yellow-300">Pago cancelado</AlertTitle>
-            <AlertDescription className="text-yellow-700 dark:text-yellow-400">
-              Cancelaste el proceso de pago. Puedes intentarlo nuevamente cuando quieras.
+        {!instructionsLoading && !purchaseConfigured && !order && (
+          <Alert className="mb-6">
+            <AlertTitle>Compras temporalmente no disponibles</AlertTitle>
+            <AlertDescription>
+              Las instrucciones de transferencia todavía no están completas. Puedes consultar las guías mientras se actualizan.
             </AlertDescription>
           </Alert>
         )}
 
-        {checkoutError && (
+        {instructionsError && (
           <Alert variant="destructive" className="mb-6">
-            <AlertDescription>{checkoutError}</AlertDescription>
+            <AlertDescription>{instructionsError}</AlertDescription>
           </Alert>
         )}
 
-        <div className="mb-6 p-4 rounded-lg border bg-card">
-          <p className="text-sm font-medium mb-2 flex items-center gap-2">
-            <Tag size={14} />
-            ¿Tienes un código de descuento?
-          </p>
-          <div className="flex gap-2 max-w-sm">
-            <Input
-              value={couponCode}
-              onChange={(e) => {
-                setCouponCode(e.target.value.toUpperCase());
-                setCouponApplied(false);
-                setCouponError(null);
-              }}
-              placeholder="CÓDIGO"
-              className="font-mono uppercase"
-              disabled={validatingCoupon}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  void validateCoupon();
-                }
-              }}
-            />
-            <Button
-              variant="outline"
-              onClick={() => void validateCoupon()}
-              disabled={!couponCode.trim() || validatingCoupon || couponApplied}
-            >
-              {validatingCoupon ? <Loader2 size={16} className="animate-spin" /> : 'Aplicar'}
-            </Button>
-          </div>
-          {couponApplied && (
-            <p className="mt-1.5 text-sm text-green-600 flex items-center gap-1">
-              <CheckCircle2 size={14} />
-              Código <span className="font-mono font-bold">{couponCode}</span> aplicado. El descuento se reflejará en el pago.
-            </p>
-          )}
-          {couponError && <p className="mt-1.5 text-sm text-destructive">{couponError}</p>}
-        </div>
+        {selectedProductId && (
+          <Alert className="mb-6">
+            <AlertTitle>Tu selección está lista</AlertTitle>
+            <AlertDescription>Revisa la guía seleccionada y elige «Solicitar compra» para continuar.</AlertDescription>
+          </Alert>
+        )}
+
+        {requestError && (
+          <Alert variant="destructive" className="mb-6">
+            <AlertDescription>{requestError}</AlertDescription>
+          </Alert>
+        )}
+
+        {order && (
+          <Card className="mb-8 border-primary/40">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Landmark size={22} />
+                Realizar transferencia
+              </CardTitle>
+              <CardDescription>
+                Pedido {order.order_number} · {order.product_name_snapshot} ·{' '}
+                {formatCurrencyAmount(order.total_amount, order.currency)}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {orderPaymentConfigured ? (
+                <>
+                  <p><strong>Banco:</strong> {orderInstructions?.bank_name}</p>
+                  <p><strong>Titular:</strong> {orderInstructions?.beneficiary_name}</p>
+                  <p><strong>Cuenta o alias:</strong> {orderInstructions?.account_number}</p>
+                  {orderInstructions?.payment_instructions && <p>{orderInstructions.payment_instructions}</p>}
+                  <p className="font-medium">Estado: Pendiente de confirmación</p>
+                  {whatsappUrl && (
+                    <Button asChild className="min-h-11 w-full sm:w-auto">
+                      <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
+                        <MessageCircle size={18} className="mr-2" />
+                        Enviar comprobante por WhatsApp
+                      </a>
+                    </Button>
+                  )}
+                  <p className="text-sm text-muted-foreground">
+                    El acceso se habilitará cuando Pachi confirme la recepción de la transferencia.
+                  </p>
+                </>
+              ) : (
+                <p>Las instrucciones de transferencia aún no están disponibles.</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {error && (
           <Alert variant="destructive" className="mb-6">
@@ -189,44 +286,49 @@ const Store = () => {
         )}
 
         {loading ? (
-          <div className="text-center py-10 text-gray-600">Cargando catálogo...</div>
+          <div className="py-10 text-center text-gray-600">Cargando catálogo...</div>
         ) : guides.length === 0 ? (
           <Card>
             <CardHeader>
-              <CardTitle>Sin productos activos</CardTitle>
-              <CardDescription>No hay guías disponibles para compra en este momento.</CardDescription>
+              <CardTitle>No hay guías disponibles</CardTitle>
+              <CardDescription>En este momento no hay guías publicadas para consultar.</CardDescription>
             </CardHeader>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {guides.map((guide) => {
-              const isLoadingCheckout = checkoutGuideId === guide.id;
+              const amount = resolveGuidePrice(guide.price_amount, guide.price_cents, guide.currency);
+              const requesting = requestingProductId === guide.id;
               return (
-                <Card key={guide.id} className="overflow-hidden">
-                  {guide.image_url && <img src={guide.image_url} alt={guide.title} className="w-full h-44 object-cover" />}
+                <Card
+                  key={guide.id}
+                  id={`product-${guide.id}`}
+                  className={`overflow-hidden ${selectedProductId === guide.id ? 'ring-2 ring-primary' : ''}`}
+                >
+                  {guide.image_url && <img src={guide.image_url} alt={guide.title} className="h-44 w-full object-cover" />}
                   <CardHeader>
                     <CardTitle className="line-clamp-2">{guide.title}</CardTitle>
-                    <CardDescription className="line-clamp-3">{guide.description || 'Sin descripción'}</CardDescription>
+                    <CardDescription className="line-clamp-3">{guide.description || 'Más información próximamente.'}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       {guide.category ? <Badge>{guide.category}</Badge> : <span />}
-                      <p className="text-xl font-bold">{formatPrice(guide.price_cents, guide.currency)}</p>
-                    </div>
-                    {couponApplied && (
-                      <p className="text-xs text-green-600 flex items-center gap-1">
-                        <Tag size={11} />
-                        Código de descuento activo
+                      <p className="text-xl font-bold">
+                        {amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency)}
                       </p>
-                    )}
-                    <Button className="w-full" disabled={isLoadingCheckout} onClick={() => void startCheckout(guide.id)}>
-                      {isLoadingCheckout ? (
+                    </div>
+                    <Button
+                      className="min-h-11 w-full"
+                      disabled={requestingProductId !== null || amount === null || !purchaseConfigured}
+                      onClick={() => void requestPurchase(guide.id)}
+                    >
+                      {requesting ? (
                         <span className="inline-flex items-center gap-2">
                           <Loader2 size={16} className="animate-spin" />
-                          Redirigiendo...
+                          Creando pedido...
                         </span>
                       ) : (
-                        'Comprar ahora'
+                        'Solicitar compra'
                       )}
                     </Button>
                   </CardContent>

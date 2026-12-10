@@ -8,7 +8,8 @@ export interface StoreGuide {
   image_url: string | null;
   category: string | null;
   slug: string | null;
-  price_cents: number;
+  price_cents: number | null;
+  price_amount: number | null;
   currency: string;
 }
 
@@ -23,12 +24,7 @@ export const useStoreGuides = () => {
         setLoading(true);
         setError(null);
 
-        const { data, error: fetchError } = await supabase
-          .from('guides')
-          .select('id,title,description,image_url,category,slug,price_cents,currency')
-          .eq('is_published', true)
-          .eq('is_active', true)
-          .order('created_at', { ascending: false });
+        const { data, error: fetchError } = await supabase.rpc('get_public_catalog');
 
         if (fetchError) throw fetchError;
         setGuides(data || []);
