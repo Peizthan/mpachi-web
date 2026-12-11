@@ -17,7 +17,8 @@ const FIELD_LABELS: { key: keyof SiteSettings; label: string; type?: string; pla
   { key: 'tiktok_url', label: 'URL de TikTok', type: 'url', placeholder: 'https://tiktok.com/...' },
   { key: 'bank_name', label: 'Banco', placeholder: 'Nombre del banco' },
   { key: 'bank_beneficiary', label: 'Titular de la cuenta', placeholder: 'Nombre del titular' },
-  { key: 'bank_account', label: 'Número de cuenta o alias', placeholder: 'Cuenta o alias' },
+  { key: 'bank_account', label: 'Cuenta o alias en guaraníes (PYG)', placeholder: 'Cuenta o alias' },
+  { key: 'bank_account_usd', label: 'Cuenta o alias en dólares (USD)', placeholder: 'Dejá vacío para no cobrar en USD' },
   { key: 'bank_instructions', label: 'Instrucciones adicionales', placeholder: 'Datos útiles para realizar la transferencia' },
 ];
 

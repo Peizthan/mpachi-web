@@ -11,6 +11,7 @@ export interface AdminGuide {
   slug: string | null;
   price_cents: number | null;
   price_amount: number | null;
+  alternate_price: number | null;
   currency: string;
   is_published: boolean;
   is_active: boolean;
@@ -29,6 +30,7 @@ export interface GuideFormInput {
   slug: string;
   price_cents: number | null;
   price_amount: number | null;
+  alternate_price: number | null;
   currency: string;
   is_published: boolean;
   is_active: boolean;
@@ -53,13 +55,14 @@ const mapGuideToInput = (input: GuideFormInput) => ({
   p_price_cents: input.price_cents,
   p_currency: input.currency.trim().toLowerCase(),
   p_price_amount: input.price_amount,
+  p_alternate_price: input.alternate_price,
   p_is_published: input.is_published,
   p_is_active: input.is_active,
   p_bundle_guide_ids: input.bundle_guide_ids,
 });
 
 const GUIDE_COLUMNS =
-  'id,title,description,image_url,category,slug,price_cents,price_amount,currency,is_published,is_active,author_id,created_at,updated_at';
+  'id,title,description,image_url,category,slug,price_cents,price_amount,alternate_price,currency,is_published,is_active,author_id,created_at,updated_at';
 
 export const useAdminGuides = () => {
   const [guides, setGuides] = useState<AdminGuide[]>([]);
@@ -120,7 +123,7 @@ export const useAdminGuides = () => {
     try {
       setSavingGuideId(savingId);
       setError(null);
-      const { data, error: saveError } = await supabase.rpc('admin_save_guide', {
+      const { data, error: saveError } = await supabase.rpc('admin_save_priced_guide', {
         p_guide_id: guideId,
         ...mapGuideToInput(input),
       });
@@ -160,6 +163,7 @@ export const useAdminGuides = () => {
       slug: guide.slug || '',
       price_cents: guide.price_cents,
       price_amount: guide.price_amount,
+      alternate_price: guide.alternate_price,
       currency: guide.currency,
       bundle_guide_ids: guide.bundle_guide_ids,
       is_published: false,

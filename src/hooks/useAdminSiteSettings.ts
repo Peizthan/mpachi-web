@@ -13,6 +13,7 @@ export interface SiteSettings {
   bank_name: string;
   bank_beneficiary: string;
   bank_account: string;
+  bank_account_usd: string;
   bank_instructions: string;
   maintenance_mode: boolean;
 }
@@ -28,6 +29,7 @@ const DEFAULTS: SiteSettings = {
   bank_name: '',
   bank_beneficiary: '',
   bank_account: '',
+  bank_account_usd: '',
   bank_instructions: '',
   maintenance_mode: false,
 };
@@ -46,6 +48,7 @@ const rowsToSettings = (rows: RawRow[]): SiteSettings => {
     tiktok_url: map.tiktok_url ?? DEFAULTS.tiktok_url,
     bank_name: map.bank_name ?? DEFAULTS.bank_name,
     bank_beneficiary: map.bank_beneficiary ?? DEFAULTS.bank_beneficiary,
+    bank_account_usd: map.bank_account_usd ?? DEFAULTS.bank_account_usd,
     bank_account: map.bank_account ?? DEFAULTS.bank_account,
     bank_instructions: map.bank_instructions ?? DEFAULTS.bank_instructions,
     maintenance_mode: map.maintenance_mode === 'true',
@@ -95,6 +98,7 @@ export const useAdminSiteSettings = () => {
         { key: 'tiktok_url', value: next.tiktok_url, updated_at: new Date().toISOString(), updated_by: user.id },
         { key: 'bank_name', value: next.bank_name, updated_at: new Date().toISOString(), updated_by: user.id },
         { key: 'bank_beneficiary', value: next.bank_beneficiary, updated_at: new Date().toISOString(), updated_by: user.id },
+        { key: 'bank_account_usd', value: next.bank_account_usd, updated_at: new Date().toISOString(), updated_by: user.id },
         { key: 'bank_account', value: next.bank_account, updated_at: new Date().toISOString(), updated_by: user.id },
         { key: 'bank_instructions', value: next.bank_instructions, updated_at: new Date().toISOString(), updated_by: user.id },
         {

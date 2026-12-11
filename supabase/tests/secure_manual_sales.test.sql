@@ -2,7 +2,7 @@ create extension if not exists pgtap with schema extensions;
 
 begin;
 
-select plan(19);
+select plan(26);
 
 select ok(
   has_column_privilege('anon', 'public.guides', 'title', 'SELECT'),
@@ -87,6 +87,21 @@ select throws_ok(
   'Solo una persona administradora puede confirmar pagos',
   'payment confirmation requires an administrator'
 );
+
+select ok(has_function_privilege('anon','public.get_priced_catalog()', 'EXECUTE'),
+  'visitors can read the prices');
+select ok(not has_function_privilege('anon','public.create_manual_order_in_currency(uuid,text)', 'EXECUTE'),
+  'anonymous visitors cannot submit orders in either currency');
+select ok(has_function_privilege('authenticated','public.create_manual_order_in_currency(uuid,text)', 'EXECUTE'),
+  'signed-in customers can select a currency');
+select ok(not has_function_privilege('anon','public.admin_save_priced_guide(uuid,text,text,text,text,text,text,integer,text,numeric,boolean,boolean,uuid[],numeric)','EXECUTE'),
+  'anonymous visitors cannot set prices');
+select ok(has_column_privilege('anon','public.guides','alternate_price','SELECT'),
+  'alternate prices are public');
+select throws_ok($$select public.create_manual_order_in_currency(gen_random_uuid(),'USD')$$,
+  'P0001','Debes iniciar sesión para solicitar una compra','USD checkout requires an account');
+select throws_ok($$select public.admin_save_priced_guide(null,'Test',null,null,null,null,null,null,'PYG',1000,true,true,'{}',5)$$,
+  'P0001','Se requiere acceso de administración','only admins can save guide prices');
 
 select * from finish();
 rollback;
