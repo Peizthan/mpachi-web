@@ -1,49 +1,6 @@
--- Additional price in the other supported currency. Never infer exchange rates.
-alter table public.guides add column alternate_price numeric(14,2)
-  check (alternate_price is null or (alternate_price > 0 and
-    (lower(currency) = 'pyg' or (lower(currency) = 'usd' and alternate_price = trunc(alternate_price)))));
-grant select(alternate_price) on public.guides to anon, authenticated;
-grant update(alternate_price) on public.guides to authenticated;
-
-create function public.get_priced_catalog()
-returns table(id uuid, title text, description text, image_url text, category text,
-              slug text, price_cents integer, price_amount numeric, currency text, alternate_price numeric)
-language sql stable security invoker set search_path = '' as $$
-  select c.*, g.alternate_price
-  from public.get_public_catalog() c join public.guides g on g.id=c.id
-  order by g.created_at desc, g.id;
-$$;
-revoke all on function public.get_priced_catalog() from public,anon,authenticated;
-grant execute on function public.get_priced_catalog() to anon,authenticated;
-
-create function public.admin_save_priced_guide(
-  p_guide_id uuid, p_title text, p_description text, p_content text, p_image_url text,
-  p_category text, p_slug text, p_price_cents integer, p_currency text, p_price_amount numeric,
-  p_is_published boolean, p_is_active boolean, p_bundle_guide_ids uuid[], p_alternate_price numeric
-) returns jsonb language plpgsql security invoker set search_path = '' as $$
-declare
-  saved jsonb;
-begin
-  if not public.is_admin(auth.uid()) then raise exception 'Se requiere acceso de administración'; end if;
-  if p_currency is null or lower(p_currency) not in ('pyg','usd')
-    or (p_price_amount is not null and (p_price_amount <= 0 or p_price_amount <> round(p_price_amount,case lower(p_currency) when 'pyg' then 0 else 2 end)))
-    or (p_alternate_price is not null and (p_alternate_price <= 0 or p_price_amount is null or p_alternate_price <> round(p_alternate_price,case lower(p_currency) when 'usd' then 0 else 2 end))) then
-    raise exception 'Revisá los precios. PYG admite enteros y USD hasta dos decimales.';
-  end if;
-  if p_guide_id is not null then
-    update public.guides set alternate_price=null where id=p_guide_id;
-  end if;
-  saved := public.admin_save_guide(p_guide_id, p_title, p_description, p_content, p_image_url,
-    p_category, p_slug, p_price_cents, p_currency, p_price_amount, p_is_published, p_is_active, p_bundle_guide_ids);
-  update public.guides set alternate_price=p_alternate_price where id=(saved->>'id')::uuid;
-  if not found then raise exception 'No se pudo guardar el precio'; end if;
-  return saved || jsonb_build_object('alternate_price',p_alternate_price);
-end;
-$$;
-revoke all on function public.admin_save_priced_guide(uuid,text,text,text,text,text,text,integer,text,numeric,boolean,boolean,uuid[],numeric) from public,anon,authenticated;
-grant execute on function public.admin_save_priced_guide(uuid,text,text,text,text,text,text,integer,text,numeric,boolean,boolean,uuid[],numeric) to authenticated;
-
-create function public.get_transfer_accounts()
+-- One currency per guide. Never convert an order or reuse a bank account for another currency.
+alter table public.guides add constraint guides_supported_currency check (lower(currency) in ('pyg','usd'));
+create or replace function public.get_transfer_accounts()
 returns table(whatsapp_number text,bank_name text,beneficiary_name text,account_number text,payment_instructions text,account_number_usd text)
 language sql stable security definer set search_path = '' as $$
   select p.*, (select s.value from public.site_settings s where s.key='bank_account_usd')
@@ -52,7 +9,7 @@ $$;
 revoke all on function public.get_transfer_accounts() from public, anon, authenticated;
 grant execute on function public.get_transfer_accounts() to anon, authenticated;
 
-create or replace function public.create_manual_order_in_currency(p_product_id uuid, p_currency text)
+create or replace function public.create_manual_order(p_product_id uuid)
 returns uuid
 language plpgsql
 security definer
@@ -103,7 +60,7 @@ begin
     raise exception 'El producto no está disponible';
   end if;
 
-  v_currency := upper(coalesce(trim(p_currency), v_product.currency));
+  v_currency := upper(v_product.currency);
   if v_currency not in ('USD','PYG') then
     raise exception 'Moneda no admitida';
   end if;
@@ -113,9 +70,7 @@ begin
   if nullif(trim(v_bank_account), '') is null then
     raise exception 'Falta configurar la cuenta bancaria en %', v_currency;
   end if;
-  if v_currency <> upper(v_product.currency) then
-    v_amount := v_product.alternate_price;
-  elsif v_product.price_amount is not null then
+  if v_product.price_amount is not null then
     v_amount := v_product.price_amount;
   elsif v_currency = 'USD' then
     v_amount := v_product.price_cents::numeric / 100;
@@ -236,14 +191,6 @@ begin
 
   return v_order_id;
 end;
-$$;
-
-
-revoke all on function public.create_manual_order_in_currency(uuid,text) from public,anon,authenticated;
-grant execute on function public.create_manual_order_in_currency(uuid,text) to authenticated;
-create or replace function public.create_manual_order(p_product_id uuid)
-returns uuid language sql security invoker set search_path = '' as $$
-  select public.create_manual_order_in_currency(p_product_id,null);
 $$;
 revoke all on function public.create_manual_order(uuid) from public,anon,authenticated;
 grant execute on function public.create_manual_order(uuid) to authenticated;

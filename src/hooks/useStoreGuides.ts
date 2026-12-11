@@ -12,7 +12,6 @@ export interface StoreGuide {
   price_amount: number | null;
   currency: string;
   example?: boolean;
-  alternate_price?: number | null;
 }
 
 // Display-only fallback. These items never enter the orders database.
@@ -27,7 +26,6 @@ const examples: StoreGuide[] = [
     "price_cents": 1500,
     "price_amount": null,
     "currency": "usd",
-    "alternate_price": 100000,
     "example": true
   },
   {
@@ -40,7 +38,6 @@ const examples: StoreGuide[] = [
     "price_cents": 1500,
     "price_amount": null,
     "currency": "usd",
-    "alternate_price": 100000,
     "example": true
   },
   {
@@ -53,7 +50,6 @@ const examples: StoreGuide[] = [
     "price_cents": 1500,
     "price_amount": null,
     "currency": "usd",
-    "alternate_price": 100000,
     "example": true
   },
   {
@@ -66,7 +62,6 @@ const examples: StoreGuide[] = [
     "price_cents": 3375,
     "price_amount": null,
     "currency": "usd",
-    "alternate_price": 225000,
     "example": true
   }
 ];
@@ -82,7 +77,7 @@ export const useStoreGuides = () => {
         setLoading(true);
         setError(null);
 
-        const { data, error: fetchError } = await supabase.rpc('get_priced_catalog');
+        const { data, error: fetchError } = await supabase.rpc('get_public_catalog');
 
         if (fetchError) throw fetchError;
         setGuides(data?.length ? data : examples);

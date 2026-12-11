@@ -44,7 +44,6 @@ const Store = () => {
   const [order, setOrder] = useState<PendingOrder | null>(null);
   const [requestingProductId, setRequestingProductId] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
-  const [choices, setChoices] = useState<Record<string, string>>({});
   const examplesOnly = guides.length > 0 && guides.every((guide) => guide.example);
   const selectedProductId = searchParams.get('product');
 
@@ -155,10 +154,10 @@ const Store = () => {
     void loadPendingOrder();
   }, [user]);
 
-  const requestPurchase = async (guideId: string, currency: string) => {
+  const requestPurchase = async (guideId: string) => {
     if (!guides.some((guide) => guide.id === guideId && !guide.example)) return;
     if (!user) {
-      navigate(`/auth?redirect=${encodeURIComponent(`/store?product=${guideId}&currency=${currency}`)}`);
+      navigate(`/auth?redirect=${encodeURIComponent(`/store?product=${guideId}`)}`);
       return;
     }
 
@@ -170,17 +169,10 @@ const Store = () => {
     try {
       setRequestingProductId(guideId);
       setRequestError(null);
-      const { data: orderId, error: createError } = await supabase.rpc('create_manual_order_in_currency', {
-        p_currency: currency,
+      const { data: orderId, error: createError } = await supabase.rpc('create_manual_order', {
         p_product_id: guideId,
       });
-      if (createError) {
-        if (createError.message.includes('pedido pendiente en otra moneda')) {
-          setRequestError('Ya tenés un pedido pendiente en otra moneda. Revisá el pedido antes de continuar.');
-          return;
-        }
-        throw createError;
-      }
+      if (createError) throw createError;
 
       const { data, error: orderError } = await supabase
         .from('orders')
@@ -242,7 +234,9 @@ const Store = () => {
           </Alert>
         )}
 
-        {selectedProductId && !examplesOnly && purchaseConfigured && (
+        {selectedProductId && !examplesOnly && purchaseConfigured && guides.some((g) =>
+          g.id === selectedProductId && (g.currency.toUpperCase() === 'USD' ? instructions?.account_number_usd : instructions?.account_number)?.trim()
+        ) && (
           <Alert className="mb-6">
             <AlertTitle>Tu selección está lista</AlertTitle>
             <AlertDescription>Revisa la guía seleccionada y elige «Solicitar compra» para continuar.</AlertDescription>
@@ -312,14 +306,8 @@ const Store = () => {
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {guides.map((guide) => {
-              const primary = guide.currency.toUpperCase();
-              const other = primary === 'USD' ? 'PYG' : 'USD';
-              const preferred = choices[guide.id] ?? (selectedProductId === guide.id ? searchParams.get('currency') : null);
-              const currency = guide.alternate_price && preferred === other ? other : primary;
-              const amount = currency === primary
-                ? resolveGuidePrice(guide.price_amount, guide.price_cents, primary)
-                : guide.alternate_price ?? null;
-              const account = currency === 'USD' ? instructions?.account_number_usd : instructions?.account_number;
+              const amount = resolveGuidePrice(guide.price_amount, guide.price_cents, guide.currency);
+              const account = guide.currency.toUpperCase() === 'USD' ? instructions?.account_number_usd : instructions?.account_number;
               const requesting = requestingProductId === guide.id;
               return (
                 <Card
@@ -333,33 +321,19 @@ const Store = () => {
                     <CardDescription className="line-clamp-3">{guide.description || 'Más información próximamente.'}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {guide.alternate_price && (
-                      <label className="block text-sm font-medium">
-                        Moneda de pago
-                        <select className="mt-1 block h-11 w-full rounded-md border bg-background px-3"
-                          value={currency}
-                          onChange={(event) => {
-                            const next = event.target.value;
-                            setChoices((prev) => ({ ...prev, [guide.id]: next }));
-                          }}>
-                          <option value="PYG">Guaraníes (PYG)</option>
-                          <option value="USD">Dólares estadounidenses (USD)</option>
-                        </select>
-                      </label>
-                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {guide.category ? <Badge>{guide.category}</Badge> : <span />}
                       <p className="text-xl font-bold">
-                        {amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, currency)}
+                        {amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency)}
                       </p>
                     </div>
                     {purchaseConfigured && !guide.example && !account?.trim() && (
-                      <p className="text-sm text-muted-foreground">Las transferencias en {currency} todavía no están habilitadas.</p>
+                      <p className="text-sm text-muted-foreground">Las transferencias en {guide.currency.toUpperCase()} todavía no están habilitadas.</p>
                     )}
                     <Button
                       className="min-h-11 w-full"
                       disabled={guide.example || !account?.trim() || requestingProductId !== null || amount === null || !purchaseConfigured}
-                      onClick={() => void requestPurchase(guide.id, currency)}
+                      onClick={() => void requestPurchase(guide.id)}
                     >
                       {guide.example ? 'Ejemplo · Próximamente' : requesting ? (
                         <span className="inline-flex items-center gap-2">

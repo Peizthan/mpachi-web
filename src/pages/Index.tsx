@@ -114,9 +114,6 @@ const Index = () => {
                       </p>
                       <p className="mb-5 text-lg font-semibold">
                         {guide.example && 'Referencia · '}{amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency)}
-                        {guide.alternate_price && (
-                          <span className="block">{formatCurrencyAmount(guide.alternate_price, guide.currency.toUpperCase() === 'PYG' ? 'USD' : 'PYG')}</span>
-                        )}
                       </p>
                       <Button
                         size="sm"

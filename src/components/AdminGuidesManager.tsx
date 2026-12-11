@@ -35,7 +35,6 @@ const getDefaultForm = (): GuideFormInput => ({
   slug: '',
   price_cents: null,
   price_amount: null,
-  alternate_price: null,
   currency: 'PYG',
   is_published: false,
   is_active: true,
@@ -56,7 +55,6 @@ const mapGuideToForm = (guide: AdminGuide): GuideFormInput => ({
       ? guide.price_cents / 100
       : null),
   currency: guide.currency.toUpperCase(),
-  alternate_price: guide.alternate_price,
   is_published: guide.is_published,
   is_active: guide.is_active,
   bundle_guide_ids: guide.bundle_guide_ids,
@@ -127,17 +125,17 @@ export const AdminGuidesManager = () => {
     const { name, value, type } = e.target;
 
     if (name === 'currency') {
-      setFormData((prev) => ({ ...prev, currency: value, price_cents: null,
-        price_amount: prev.alternate_price, alternate_price: prev.price_amount }));
+      // Changing currencies requires an explicit price, never a reinterpretation.
+      setFormData((prev) => ({ ...prev, currency: value, price_amount: null, price_cents: null }));
       return;
     }
 
-    if (name === 'price_amount' || name === 'alternate_price') {
+    if (name === 'price_amount') {
       const priceValue = value.trim() ? Number.parseFloat(value) : null;
       setFormData((prev) => ({
         ...prev,
         price_cents: null,
-        [name]: priceValue !== null && Number.isFinite(priceValue) ? priceValue : null,
+        price_amount: priceValue !== null && Number.isFinite(priceValue) ? priceValue : null,
       }));
       return;
     }
@@ -163,13 +161,9 @@ export const AdminGuidesManager = () => {
       return 'Los precios en guaraníes deben ser números enteros.';
     }
     if (!['PYG', 'USD'].includes(currency)) return 'Seleccioná PYG o USD.';
-    if (formData.alternate_price !== null && (formData.price_amount === null || formData.alternate_price <= 0)) {
-      return 'Ingresá primero un precio principal y luego un segundo precio positivo.';
+    if (currency === 'USD' && formData.price_amount !== null && Number(formData.price_amount.toFixed(2)) !== formData.price_amount) {
+      return 'El precio en dólares admite hasta dos decimales.';
     }
-    const pyg = currency === 'PYG' ? formData.price_amount : formData.alternate_price;
-    const usd = currency === 'USD' ? formData.price_amount : formData.alternate_price;
-    if (pyg !== null && !Number.isInteger(pyg)) return 'Ingresá un precio entero en guaraníes.';
-    if (usd !== null && Number(usd.toFixed(2)) !== usd) return 'Usá hasta dos decimales en dólares.';
     return null;
   };
 
@@ -270,8 +264,7 @@ export const AdminGuidesManager = () => {
       slug: guide.slug || '',
       price_cents: guide.price_cents,
       price_amount: guide.price_amount,
-      currency: guide.currency.toUpperCase(),
-  alternate_price: guide.alternate_price,
+      currency: guide.currency,
       bundle_guide_ids: guide.bundle_guide_ids,
       is_published: true,
       is_active: true,
@@ -404,10 +397,7 @@ export const AdminGuidesManager = () => {
                     <TableCell>
                       {(() => {
                         const amount = resolveGuidePrice(guide.price_amount, guide.price_cents, guide.currency);
-                        if (amount === null) return 'Precio en revisión';
-                        const primary = formatCurrencyAmount(amount, guide.currency);
-                        const other = guide.currency.toUpperCase() === 'PYG' ? 'USD' : 'PYG';
-                        return guide.alternate_price ? primary + ' / ' + formatCurrencyAmount(guide.alternate_price, other) : primary;
+                        return amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency);
                       })()}
                     </TableCell>
                     <TableCell>
@@ -570,28 +560,34 @@ export const AdminGuidesManager = () => {
               )}
 
               <div className="space-y-2">
-                <label htmlFor="currency" className="text-sm font-medium">Moneda principal</label>
+                <label htmlFor="price_amount" className="text-sm font-medium">
+                  Precio en {formData.currency.toUpperCase()} (monto completo)
+                </label>
+                <Input
+                  id="price_amount"
+                  name="price_amount"
+                  type="number"
+                  min={formData.currency === 'PYG' ? 1 : 0.01}
+                  step={formData.currency === 'PYG' ? 1 : 0.01}
+                  value={formData.price_amount ?? ''}
+                  onChange={handleChange}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Al cambiar de moneda, ingresá el nuevo precio. No se convierte automáticamente.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="currency" className="text-sm font-medium">
+                  Moneda
+                </label>
                 <select id="currency" name="currency" className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"
-                  value={formData.currency.toUpperCase()} onChange={handleChange}>
+                  value={formData.currency} onChange={handleChange} required>
                   <option value="PYG">Guaraníes (PYG)</option>
                   <option value="USD">Dólares estadounidenses (USD)</option>
                 </select>
               </div>
-              <div className="space-y-2">
-                <label htmlFor="price_amount" className="text-sm font-medium">Precio en {formData.currency}</label>
-                <Input id="price_amount" name="price_amount" type="number"
-                  min={formData.currency === 'PYG' ? 1 : 0.01} step={formData.currency === 'PYG' ? 1 : 0.01}
-                  value={formData.price_amount ?? ''} onChange={handleChange} />
-              </div>
-              <div className="space-y-2 md:col-span-2">
-                <label htmlFor="alternate_price" className="text-sm font-medium">
-                  Precio en {formData.currency === 'PYG' ? 'USD' : 'PYG'} (opcional)
-                </label>
-                <Input id="alternate_price" name="alternate_price" type="number"
-                  min={formData.currency === 'PYG' ? 0.01 : 1} step={formData.currency === 'PYG' ? 0.01 : 1}
-                  value={formData.alternate_price ?? ''} onChange={handleChange} />
-                <p className="text-xs text-muted-foreground">Si cargás los dos precios, la persona que compra puede elegir la moneda. No se aplica un tipo de cambio automático.</p>
-              </div>
+
               <div className="space-y-2 md:col-span-2">
                 <label htmlFor="image_url" className="text-sm font-medium">
                   URL de imagen
