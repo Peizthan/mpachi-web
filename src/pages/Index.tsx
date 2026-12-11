@@ -10,14 +10,9 @@ const Index = () => {
   const navigate = useNavigate();
   const { content: pc, error: pageContentError } = usePageContent();
   const { guides, loading: guidesLoading, error: guidesError } = useStoreGuides();
-  const consultationUrl = (() => {
-    try {
-      const url = new URL(pc.consultations_whatsapp);
-      return url.protocol === 'https:' && url.hostname === 'wa.me' ? url.toString() : null;
-    } catch {
-      return null;
-    }
-  })();
+  const contact = /^https:\/\/wa\.me\/([1-9]\d{7,14})\/?(?:\?.*)?$/.exec(pc.consultations_whatsapp.trim());
+  const whatsappUrl = 'https://wa.me/' + (contact?.[1] ?? '595983448991');
+  const consultationUrl = whatsappUrl + '?text=' + encodeURIComponent('Hola, Pachi. Me gustaría consultar sobre una sesión, los horarios disponibles y los honorarios.');
 
   // Función para scroll suave a una sección
   const scrollToSection = (sectionId: string) => {
@@ -110,6 +105,7 @@ const Index = () => {
                         isPack ? 'ring-2 ring-primary' : ''
                       }`}
                     >
+                      {guide.example && <p className="mb-2 text-sm font-semibold text-muted-foreground">Ejemplo · No disponible para compra</p>}
                       <h3 className={`mb-3 font-heading text-xl font-bold ${isPack ? 'text-primary' : 'text-foreground'}`}>
                         {guide.title}
                       </h3>
@@ -117,7 +113,7 @@ const Index = () => {
                         {guide.description || 'Más información próximamente.'}
                       </p>
                       <p className="mb-5 text-lg font-semibold">
-                        {amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency)}
+                        {guide.example && 'Referencia · '}{amount === null ? 'Precio en revisión' : formatCurrencyAmount(amount, guide.currency)}
                       </p>
                       <Button
                         size="sm"
@@ -125,7 +121,7 @@ const Index = () => {
                         className="min-h-11 w-full"
                         onClick={() => navigate(`/store?product=${encodeURIComponent(guide.id)}`)}
                       >
-                        Ver guía
+                        {guide.example ? 'Ver ejemplo' : 'Ver guía'}
                       </Button>
                     </div>
                   );
@@ -192,25 +188,17 @@ const Index = () => {
               <p className="mb-8 font-decorative text-lg text-foreground/90">
                 Escribime para consultar modalidad, disponibilidad y honorarios.
               </p>
-              <Button 
-                size="lg"
-                className="font-heading text-base"
-                disabled={!consultationUrl}
-                onClick={() => consultationUrl && window.open(consultationUrl, "_blank", "noopener,noreferrer")}
-              >
-                Consultar por WhatsApp
+              <Button asChild size="lg" className="h-auto min-h-11 max-w-full whitespace-normal px-4 font-heading text-base">
+                <a href={consultationUrl} target="_blank" rel="noopener noreferrer">
+                  Consultar por WhatsApp
+                </a>
               </Button>
-              <p className="font-decorative text-sm text-foreground/60 mt-4">
-                {consultationUrl
-                  ? 'Escribime para consultar disponibilidad y detalles.'
-                  : 'El contacto por WhatsApp todavía no está configurado.'}
-              </p>
             </div>
           </div>
         </div>
       </section>
 
-      <Footer />
+      <Footer whatsappUrl={whatsappUrl} />
     </div>
   );
 };

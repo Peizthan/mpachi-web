@@ -43,6 +43,7 @@ const Store = () => {
   const [order, setOrder] = useState<PendingOrder | null>(null);
   const [requestingProductId, setRequestingProductId] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+  const examplesOnly = guides.length > 0 && guides.every((guide) => guide.example);
   const selectedProductId = searchParams.get('product');
 
   const purchaseConfigured = Boolean(
@@ -67,16 +68,20 @@ const Store = () => {
       orderInstructions.account_number?.trim(),
   );
   const whatsappUrl = useMemo(() => {
-    if (!order || !order.whatsapp_number_snapshot) return null;
-    const phone = order.whatsapp_number_snapshot.replace(/\D/g, '');
-    if (!phone) return null;
+    if (!order) return null;
+    const snapshot = order.whatsapp_number_snapshot?.replace(/\D/g, '');
+    const phone = snapshot || instructions?.whatsapp_number?.replace(/\D/g, '');
+    if (!phone || !/^[1-9]\d{7,14}$/.test(phone)) return null;
+    const isTest = order.bank_name_snapshot?.startsWith('SIMULACIÓN');
     const message = [
-      `Hola, Pachi. Quiero enviar el comprobante del pedido ${order.order_number}.`,
+      isTest
+        ? `PRUEBA · Pedido ${order.order_number} sin transferencia real.`
+        : `Hola, Pachi. Quiero enviar el comprobante del pedido ${order.order_number}.`,
       `Producto: ${order.product_name_snapshot}.`,
       `Monto: ${formatCurrencyAmount(order.total_amount, order.currency)}.`,
     ].join('\n');
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-  }, [order]);
+  }, [order, instructions?.whatsapp_number]);
 
   useEffect(() => {
     const loadInstructions = async () => {
@@ -149,6 +154,7 @@ const Store = () => {
   }, [user]);
 
   const requestPurchase = async (guideId: string) => {
+    if (!guides.some((guide) => guide.id === guideId && !guide.example)) return;
     if (!user) {
       navigate(`/auth?redirect=${encodeURIComponent(`/store?product=${guideId}`)}`);
       return;
@@ -203,7 +209,7 @@ const Store = () => {
               Guías
             </h1>
             <p className="text-gray-600 dark:text-gray-400">
-              Explora las guías y solicita tu compra por transferencia bancaria.
+              {examplesOnly ? 'Catálogo de ejemplo. Los precios son ilustrativos y las compras están deshabilitadas.' : purchaseConfigured ? 'Elegí tu guía y solicitá la compra por transferencia bancaria.' : 'Conocé las guías de crianza por edad.'}
             </p>
           </div>
           <Button onClick={() => navigate(user ? '/dashboard' : '/')} variant="outline" className="flex items-center gap-2">
@@ -212,7 +218,7 @@ const Store = () => {
           </Button>
         </div>
 
-        {!instructionsLoading && !purchaseConfigured && !order && (
+        {!examplesOnly && !instructionsLoading && !purchaseConfigured && !order && guides.length > 0 && !instructionsError && (
           <Alert className="mb-6">
             <AlertTitle>Compras temporalmente no disponibles</AlertTitle>
             <AlertDescription>
@@ -227,7 +233,7 @@ const Store = () => {
           </Alert>
         )}
 
-        {selectedProductId && (
+        {selectedProductId && !examplesOnly && purchaseConfigured && (
           <Alert className="mb-6">
             <AlertTitle>Tu selección está lista</AlertTitle>
             <AlertDescription>Revisa la guía seleccionada y elige «Solicitar compra» para continuar.</AlertDescription>
@@ -319,10 +325,10 @@ const Store = () => {
                     </div>
                     <Button
                       className="min-h-11 w-full"
-                      disabled={requestingProductId !== null || amount === null || !purchaseConfigured}
+                      disabled={guide.example || requestingProductId !== null || amount === null || !purchaseConfigured}
                       onClick={() => void requestPurchase(guide.id)}
                     >
-                      {requesting ? (
+                      {guide.example ? 'Ejemplo · Próximamente' : requesting ? (
                         <span className="inline-flex items-center gap-2">
                           <Loader2 size={16} className="animate-spin" />
                           Creando pedido...

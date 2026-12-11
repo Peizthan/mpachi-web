@@ -1,7 +1,13 @@
-import { Instagram, Linkedin, Facebook } from "lucide-react";
+import { Instagram, Linkedin, Facebook, MessageCircle } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 
-const Footer = () => {
+const socials = [
+  { label: 'Instagram', Icon: Instagram, href: 'https://www.instagram.com/psi.mariapazjimenez/' },
+  { label: 'LinkedIn', Icon: Linkedin, href: 'https://www.linkedin.com/in/mar%C3%ADa-paz-jim%C3%A9nez-frontanilla-78747996/' },
+  { label: 'Facebook', Icon: Facebook, href: 'https://www.facebook.com/psi.mariapazjimenez/' },
+];
+
+const Footer = ({ whatsappUrl }: { whatsappUrl?: string }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const isHome = location.pathname === '/';
@@ -22,52 +28,21 @@ const Footer = () => {
         <div className="space-y-6 mb-6">
           <div className="space-y-4">
             <h3 className="font-heading text-xl font-bold text-accent text-center">Sígueme en redes</h3>
-            <div className="grid grid-cols-3 gap-6 font-decorative max-w-md mx-auto">
-              <div className="flex flex-col items-center text-center gap-3">
-                <div className="w-12 h-12 flex items-center justify-center text-accent flex-shrink-0">
-                  <Instagram size={24} />
-                </div>
-                <div>
-                  <a
-                    href="https://www.instagram.com/psi.mariapazjimenez/"
-                    className="hover:text-accent transition-colors break-words leading-relaxed"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Instagram
-                  </a>
-                </div>
-              </div>
-              <div className="flex flex-col items-center text-center gap-3">
-                <div className="w-12 h-12 flex items-center justify-center text-accent flex-shrink-0">
-                  <Linkedin size={24} />
-                </div>
-                <div>
-                  <a
-                    href="https://www.linkedin.com/in/mar%C3%ADa-paz-jim%C3%A9nez-frontanilla-78747996/"
-                    className="hover:text-accent transition-colors break-words leading-relaxed"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    LinkedIn
-                  </a>
-                </div>
-              </div>
-              <div className="flex flex-col items-center text-center gap-3">
-                <div className="w-12 h-12 flex items-center justify-center text-accent flex-shrink-0">
-                  <Facebook size={24} />
-                </div>
-                <div>
-                  <a
-                    href="https://www.facebook.com/psi.mariapazjimenez/"
-                    className="hover:text-accent transition-colors break-words leading-relaxed"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Facebook
-                  </a>
-                </div>
-              </div>
+            <div className="flex flex-wrap justify-center gap-x-3 gap-y-4 font-decorative sm:gap-x-6">
+              {[...socials, ...(whatsappUrl ? [{ label: 'WhatsApp', Icon: MessageCircle, href: whatsappUrl }] : [])].map(({ label, Icon, href }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-28 flex-col items-center gap-1 rounded-lg py-2 text-center transition-colors hover:bg-background/10 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <span className="flex h-12 w-12 items-center justify-center text-accent">
+                    <Icon size={24} aria-hidden="true" />
+                  </span>
+                  <span>{label}</span>
+                </a>
+              ))}
             </div>
           </div>
 
@@ -85,9 +60,6 @@ const Footer = () => {
               </a>
               <a href="/#consultas" onClick={(e) => handleAnchorClick(e, "#consultas")} className="hover:text-accent transition-colors px-2 text-sm md:text-base">
                 Consultas
-              </a>
-              <a href="/#blog" onClick={(e) => handleAnchorClick(e, "#blog")} className="hover:text-accent transition-colors px-2 text-sm md:text-base">
-                Blog
               </a>
             </nav>
           </div>

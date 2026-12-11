@@ -1,9 +1,13 @@
--- Seed data for local development.
--- Inserts sample guides into the catalog (safe to run multiple times via ON CONFLICT DO NOTHING).
+-- Local fixtures only. No password, login identity, or admin privileges.
+-- The auth.users trigger creates the author's profile.
+insert into auth.users (id, email, raw_user_meta_data)
+values ('10000000-0000-4000-8000-000000000001', 'guide-author@example.invalid', '{}'::jsonb)
+on conflict (id) do nothing;
 
-insert into public.guides (id, title, slug, description, content, category, price_cents, currency, is_published, is_active)
+insert into public.guides (author_id, id, title, slug, description, content, category, price_cents, currency, is_published, is_active)
 values
   (
+    '10000000-0000-4000-8000-000000000001',
     '00000000-0000-0000-0000-000000000001',
     'Guía 0-1 años: Entendiendo los primeros berrinches',
     'guia-0-1-anos',
@@ -16,6 +20,7 @@ values
     true
   ),
   (
+    '10000000-0000-4000-8000-000000000001',
     '00000000-0000-0000-0000-000000000002',
     'Guía 1-3 años: La etapa de los "no"',
     'guia-1-3-anos',
@@ -28,6 +33,7 @@ values
     true
   ),
   (
+    '10000000-0000-4000-8000-000000000001',
     '00000000-0000-0000-0000-000000000003',
     'Guía 3-5 años: Construyendo inteligencia emocional',
     'guia-3-5-anos',
@@ -40,6 +46,7 @@ values
     true
   ),
   (
+    '10000000-0000-4000-8000-000000000001',
     '00000000-0000-0000-0000-000000000004',
     'Pack Completo 0-5 años',
     'pack-completo-0-5',
@@ -56,19 +63,22 @@ on conflict (id) do nothing;
 insert into public.guide_content (guide_id, content)
 select id, content
 from public.guides
-where id in (
+where content is not null and id in (
   '00000000-0000-0000-0000-000000000001',
   '00000000-0000-0000-0000-000000000002',
   '00000000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000004'
 )
-on conflict (guide_id) do update
-set content = excluded.content,
-    updated_at = timezone('utc', now());
+on conflict (guide_id) do nothing;
 
-update public.guides
+update public.guides g
 set content = null
-where id in (
+where g.content is not null
+  and exists (
+    select 1 from public.guide_content gc
+    where gc.guide_id = g.id and gc.content = g.content
+  )
+  and g.id in (
   '00000000-0000-0000-0000-000000000001',
   '00000000-0000-0000-0000-000000000002',
   '00000000-0000-0000-0000-000000000003',
